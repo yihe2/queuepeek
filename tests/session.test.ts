@@ -3,7 +3,14 @@ import { describe, expect, it } from "vitest";
 import { editPayload, noEdits, setIncluded } from "../src/edits";
 import { emptyFilter } from "../src/filters";
 import { markPoison, noOverrides } from "../src/poison";
-import { dumpFingerprint, serializeSession, type SessionInput } from "../src/session/serialize";
+import {
+  dumpFingerprint,
+  parseSession,
+  parseSessionText,
+  serializeSession,
+  SessionError,
+  type SessionInput,
+} from "../src/session/serialize";
 import { dumpOrder } from "../src/sorting";
 import { makeJob } from "./job-factory";
 
@@ -81,5 +88,46 @@ describe("serializeSession", () => {
     const session = serializeSession(input({ jobs: [makeJob({ id: "secret", payloadText: '{"card":"4242"}' })] }));
 
     expect(JSON.stringify(session)).not.toContain("4242");
+  });
+});
+
+describe("parseSession", () => {
+  const good = () => JSON.parse(JSON.stringify(serializeSession(input())));
+
+  it("accepts what serializeSession writes", () => {
+    expect(parseSession(good())).toEqual(serializeSession(input()));
+  });
+
+  it("rejects files that are not sessions", () => {
+    expect(() => parseSession({ format: "queuepeek-export", version: 1 })).toThrow("Not a Queuepeek session file.");
+    expect(() => parseSession([])).toThrow(SessionError);
+    expect(() => parseSession(null)).toThrow(SessionError);
+  });
+
+  it("rejects sessions from a newer version", () => {
+    expect(() => parseSession({ ...good(), version: 2 })).toThrow(/newer than this Queuepeek/);
+  });
+
+  it("names the broken field", () => {
+    expect(() => parseSession({ ...good(), fingerprint: 42 })).toThrow(/fingerprint/);
+    expect(() => parseSession({ ...good(), savedAt: "yesterday" })).toThrow(/savedAt/);
+    expect(() => parseSession({ ...good(), filter: { ...good().filter, minAttempts: -1 } })).toThrow(/filter/);
+    expect(() => parseSession({ ...good(), sort: { key: "payload", direction: "asc" } })).toThrow(/sort/);
+    expect(() => parseSession({ ...good(), edits: [{ id: "s-1", text: 5, included: true }] })).toThrow(/edits\[0\]/);
+    expect(() => parseSession({ ...good(), overrides: [{ id: "s-1", mark: "maybe" }] })).toThrow(/overrides\[0\]/);
+  });
+
+  it("drops unknown extra fields", () => {
+    expect(parseSession({ ...good(), note: "hello" })).not.toHaveProperty("note");
+  });
+});
+
+describe("parseSessionText", () => {
+  it("reports broken JSON", () => {
+    expect(() => parseSessionText('{"format": "queuepeek-session",')).toThrow("Session file is not valid JSON.");
+  });
+
+  it("reports truncated but valid JSON as corrupt", () => {
+    expect(() => parseSessionText('{"format":"queuepeek-session","version":1}')).toThrow(/source/);
   });
 });
