@@ -474,6 +474,43 @@ textarea.payload.is-invalid {
   overflow-wrap: anywhere;
 }
 
+.session-offer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.6rem;
+  max-width: 36rem;
+  margin-top: 1rem;
+  padding: 0.6rem 0.8rem;
+  border: 1px solid var(--accent);
+  background: #1d1a10;
+  font-size: 0.85rem;
+}
+
+.session-offer[hidden] {
+  display: none;
+}
+
+.session-offer span {
+  flex: 1 1 14rem;
+}
+
+.session-offer button,
+.sessions button {
+  padding: 0.2rem 0.6rem;
+  border: 1px solid var(--line);
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 0.78rem;
+  cursor: pointer;
+}
+
+.session-offer button:hover,
+.sessions button:hover:not(:disabled) {
+  border-color: var(--accent);
+}
+
 .issues {
   max-width: 36rem;
   margin: 1rem 0 0;

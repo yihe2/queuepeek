@@ -18,6 +18,9 @@ import {
   type PoisonOverrides,
   type PoisonReport,
 } from "./poison";
+import { restoreSession } from "./session/restore";
+import { dumpFingerprint, serializeSession, SessionError, type Session } from "./session/serialize";
+import { loadSession, saveSession } from "./session/store";
 import { dumpOrder, nextSort, type JobSort, type SortKey } from "./sorting";
 import { DumpLoadError, parseDump } from "./load";
 import {
@@ -34,7 +37,7 @@ import type { Job, ParseIssue } from "./types";
 import { downloadJson, exportFileName } from "./ui/download";
 import { escapeHtml } from "./ui/escape";
 import { readFilterBar, renderFilterBar, renderNoMatches, showFilterCount } from "./ui/filters";
-import { plural } from "./ui/format";
+import { plural, shortTime } from "./ui/format";
 import { prettyPayload, renderPayload, showPayloadCheck, type PoisonView } from "./ui/payload";
 import { renderGroupList } from "./ui/sidebar";
 import { markEdited, renderJobTable } from "./ui/table";
@@ -51,6 +54,7 @@ root.innerHTML = `
     <p>Dead-letter workbench</p>
     <p class="retry-summary" id="retry-summary"></p>
     <div class="exports" id="exports" hidden>
+      <button type="button" data-save-session>Save session</button>
       <button type="button" data-export="retry"></button>
       <button type="button" data-export="leftover"></button>
       <button type="button" data-export="poison"></button>
@@ -69,6 +73,7 @@ root.innerHTML = `
         <span class="file-meta" id="file-meta">No file selected.</span>
       </label>
       <div class="load-error" id="load-error" role="alert" hidden></div>
+      <div class="session-offer" id="session-offer" hidden></div>
       <ul class="issues" id="issues" hidden></ul>
       <form class="filter-bar" id="filters" hidden></form>
       <section class="jobs-panel" id="jobs"></section>
@@ -101,6 +106,7 @@ const payloadNode = byId("payload");
 const status = byId("status");
 const retryNode = byId("retry-summary");
 const exportsNode = byId("exports");
+const sessionOffer = byId("session-offer");
 
 const EXPORT_LABELS: Record<ExportKind, string> = {
   retry: "Export retry",
@@ -221,6 +227,84 @@ function focusJob(jobId: string): void {
   payloadNode.querySelector<HTMLTextAreaElement>("[data-payload-editor]")?.focus();
 }
 
+function currentSession(): Session {
+  return serializeSession({
+    source: sourceName,
+    jobs,
+    filter,
+    sort,
+    selectedGroupId: state.selectedGroupId,
+    selectedJobId: state.selectedJobId,
+    edits,
+    overrides,
+    savedAt: new Date(),
+  });
+}
+
+function saveCurrentSession(): void {
+  saveSession(currentSession())
+    .then(() => {
+      setStatus(`Session saved for ${sourceName}.`);
+      sessionOffer.toggleAttribute("hidden", true);
+    })
+    .catch((error: unknown) => {
+      setStatus(error instanceof Error ? `Could not save the session: ${error.message}` : "Could not save the session.", true);
+    });
+}
+
+function applySession(session: Session): void {
+  const restored = restoreSession(session, jobs);
+
+  edits = restored.edits;
+  overrides = restored.overrides;
+  filter = restored.filter;
+  sort = restored.sort;
+  state = { ...state, selectedGroupId: restored.selectedGroupId, selectedJobId: restored.selectedJobId };
+  renderFilterBar(filtersNode, options, filter);
+  applyFilter();
+  sessionOffer.toggleAttribute("hidden", true);
+
+  const notes: string[] = [];
+  if (!restored.sameDump) {
+    notes.push(`it was saved against a different dump (${session.source}); only matching job ids were applied`);
+  }
+  if (restored.dropped > 0) {
+    notes.push(`${restored.dropped} skipped for jobs not in this dump`);
+  }
+  setStatus(
+    `Restored the session saved ${shortTime(session.savedAt)} UTC${notes.length > 0 ? `, but ${notes.join("; ")}` : ""}.`,
+    !restored.sameDump,
+  );
+}
+
+/** After a load, offers the session stored for exactly this dump, if any. */
+function offerStoredSession(): void {
+  const fingerprint = dumpFingerprint(jobs);
+  sessionOffer.toggleAttribute("hidden", true);
+  loadSession(fingerprint)
+    .then((session) => {
+      if (fingerprint !== dumpFingerprint(jobs)) {
+        return;
+      }
+      sessionOffer.innerHTML = `
+        <span>A session for this dump was saved ${escapeHtml(shortTime(session.savedAt))} UTC.</span>
+        <button type="button" data-restore-session="${escapeHtml(fingerprint)}">Restore</button>
+        <button type="button" data-dismiss-session>Dismiss</button>`;
+      sessionOffer.toggleAttribute("hidden", false);
+    })
+    .catch(() => {
+      // Nothing stored for this dump, or IndexedDB is unavailable; there is nothing to offer.
+    });
+}
+
+function restoreStored(key: string): void {
+  loadSession(key)
+    .then(applySession)
+    .catch((error: unknown) => {
+      setStatus(error instanceof SessionError ? error.message : "Could not read the stored session.", true);
+    });
+}
+
 function exportJobs(kind: ExportKind): void {
   const at = new Date();
   try {
@@ -307,6 +391,7 @@ function loadFile(file: File): void {
           `${plural(poisonJobs(loaded, report, overrides).length, "poison job")} · ${detection.producer} · ` +
           `${plural(issues.length, "parse issue")}`,
       );
+      offerStoredSession();
     })
     .catch((error: unknown) => {
       const message =
@@ -321,6 +406,7 @@ function loadFile(file: File): void {
       resetFilters([]);
       dropzone.classList.remove("is-compact");
       showLoadError(message);
+      sessionOffer.toggleAttribute("hidden", true);
       renderIssues([]);
       render();
       setStatus("No dump loaded.");
@@ -328,9 +414,22 @@ function loadFile(file: File): void {
 }
 
 exportsNode.addEventListener("click", (event) => {
+  if (closestData(event, "data-save-session")) {
+    saveCurrentSession();
+    return;
+  }
   const kind = closestData(event, "data-export")?.dataset.export;
   if (kind) {
     exportJobs(kind as ExportKind);
+  }
+});
+
+root.addEventListener("click", (event) => {
+  const key = closestData(event, "data-restore-session")?.dataset.restoreSession;
+  if (key) {
+    restoreStored(key);
+  } else if (closestData(event, "data-dismiss-session")) {
+    sessionOffer.toggleAttribute("hidden", true);
   }
 });
 
