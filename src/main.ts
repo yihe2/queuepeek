@@ -20,7 +20,7 @@ import {
 } from "./poison";
 import { restoreSession } from "./session/restore";
 import { dumpFingerprint, serializeSession, SessionError, type Session } from "./session/serialize";
-import { loadSession, saveSession } from "./session/store";
+import { deleteSession, listSessions, loadSession, saveSession } from "./session/store";
 import { dumpOrder, nextSort, type JobSort, type SortKey } from "./sorting";
 import { DumpLoadError, parseDump } from "./load";
 import {
@@ -39,6 +39,7 @@ import { escapeHtml } from "./ui/escape";
 import { readFilterBar, renderFilterBar, renderNoMatches, showFilterCount } from "./ui/filters";
 import { plural, shortTime } from "./ui/format";
 import { prettyPayload, renderPayload, showPayloadCheck, type PoisonView } from "./ui/payload";
+import { renderSessionList } from "./ui/sessions";
 import { renderGroupList } from "./ui/sidebar";
 import { markEdited, renderJobTable } from "./ui/table";
 
@@ -64,6 +65,7 @@ root.innerHTML = `
     <aside class="sidebar">
       <h2>Groups</h2>
       <div id="groups"></div>
+      <section class="sessions" id="sessions"></section>
     </aside>
     <main class="stage">
       <label class="dropzone" id="dropzone">
@@ -107,6 +109,7 @@ const status = byId("status");
 const retryNode = byId("retry-summary");
 const exportsNode = byId("exports");
 const sessionOffer = byId("session-offer");
+const sessionsNode = byId("sessions");
 
 const EXPORT_LABELS: Record<ExportKind, string> = {
   retry: "Export retry",
@@ -241,11 +244,28 @@ function currentSession(): Session {
   });
 }
 
+function refreshSessions(): void {
+  listSessions()
+    .then((list) => {
+      renderSessionList(sessionsNode, list, jobs.length > 0 ? dumpFingerprint(jobs) : null, jobs.length > 0);
+    })
+    .catch(() => {
+      sessionsNode.innerHTML = `<h2>Sessions</h2><p class="empty">Sessions are unavailable in this browser.</p>`;
+    });
+}
+
+function deleteStored(key: string): void {
+  deleteSession(key)
+    .then(refreshSessions)
+    .catch(() => setStatus("Could not delete the session.", true));
+}
+
 function saveCurrentSession(): void {
   saveSession(currentSession())
     .then(() => {
       setStatus(`Session saved for ${sourceName}.`);
       sessionOffer.toggleAttribute("hidden", true);
+      refreshSessions();
     })
     .catch((error: unknown) => {
       setStatus(error instanceof Error ? `Could not save the session: ${error.message}` : "Could not save the session.", true);
@@ -392,6 +412,7 @@ function loadFile(file: File): void {
           `${plural(issues.length, "parse issue")}`,
       );
       offerStoredSession();
+      refreshSessions();
     })
     .catch((error: unknown) => {
       const message =
@@ -407,6 +428,7 @@ function loadFile(file: File): void {
       dropzone.classList.remove("is-compact");
       showLoadError(message);
       sessionOffer.toggleAttribute("hidden", true);
+      refreshSessions();
       renderIssues([]);
       render();
       setStatus("No dump loaded.");
@@ -426,8 +448,11 @@ exportsNode.addEventListener("click", (event) => {
 
 root.addEventListener("click", (event) => {
   const key = closestData(event, "data-restore-session")?.dataset.restoreSession;
+  const doomed = closestData(event, "data-delete-session")?.dataset.deleteSession;
   if (key) {
     restoreStored(key);
+  } else if (doomed) {
+    deleteStored(doomed);
   } else if (closestData(event, "data-dismiss-session")) {
     sessionOffer.toggleAttribute("hidden", true);
   }
@@ -539,3 +564,4 @@ dropzone.addEventListener("drop", (event) => {
 });
 
 render();
+refreshSessions();
