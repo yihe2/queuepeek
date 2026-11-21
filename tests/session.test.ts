@@ -11,6 +11,7 @@ import {
   SessionError,
   type SessionInput,
 } from "../src/session/serialize";
+import { restoreSession } from "../src/session/restore";
 import { dumpOrder } from "../src/sorting";
 import { makeJob } from "./job-factory";
 
@@ -119,6 +120,42 @@ describe("parseSession", () => {
 
   it("drops unknown extra fields", () => {
     expect(parseSession({ ...good(), note: "hello" })).not.toHaveProperty("note");
+  });
+});
+
+describe("session file round trip", () => {
+  it("restores the same edits, flags, overrides, and view after going through a file", () => {
+    let edits = editPayload(noEdits, "s-2", '{\n  "fixed": "yes \\u2713"\n}', "{}");
+    edits = setIncluded(edits, ["s-2", "s-3"], true);
+    const overrides = markPoison(markPoison(noOverrides, "s-1", "poison"), "s-3", "clear");
+    const original = serializeSession(
+      input({
+        edits,
+        overrides,
+        filter: { ...emptyFilter, minAttempts: 2, text: "fixed" },
+        sort: { key: "queue", direction: "asc" },
+        selectedJobId: "s-2",
+      }),
+    );
+
+    const restored = restoreSession(parseSessionText(JSON.stringify(original, null, 2)), jobs);
+
+    expect(restored.sameDump).toBe(true);
+    expect(restored.dropped).toBe(0);
+    expect([...restored.edits]).toEqual([...edits]);
+    expect([...restored.overrides]).toEqual([...overrides]);
+    expect(restored.filter).toEqual({ ...emptyFilter, minAttempts: 2, text: "fixed" });
+    expect(restored.sort).toEqual({ key: "queue", direction: "asc" });
+    expect(restored.selectedJobId).toBe("s-2");
+  });
+
+  it("serializes a restored session to the same content", () => {
+    const edits = setIncluded(editPayload(noEdits, "s-1", "[]", "{}"), ["s-1"], true);
+    const first = serializeSession(input({ edits }));
+    const restored = restoreSession(parseSessionText(JSON.stringify(first)), jobs);
+    const second = serializeSession(input({ edits: restored.edits, overrides: restored.overrides }));
+
+    expect(second).toEqual(first);
   });
 });
 

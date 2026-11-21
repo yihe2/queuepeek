@@ -183,7 +183,8 @@ textarea.payload.is-invalid {
   display: none;
 }
 
-.exports button {
+.exports button,
+.exports .file-button {
   padding: 0.25rem 0.65rem;
   border: 1px solid var(--line);
   background: transparent;
@@ -194,6 +195,19 @@ textarea.payload.is-invalid {
   cursor: pointer;
 }
 
+.exports .file-button {
+  position: relative;
+}
+
+.exports .file-button input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+}
+
+.exports .file-button:hover,
 .exports button:hover:not(:disabled) {
   border-color: var(--accent);
 }

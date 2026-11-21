@@ -1,14 +1,22 @@
 import type { ExportKind } from "../export/files";
 
-/** `orders-dlq.json` exported as retry at 15:04 UTC becomes `orders-dlq.retry.20261110-1504.json`. */
-export function exportFileName(source: string, kind: ExportKind, at: Date): string {
+function stampedFileName(source: string, label: string, at: Date): string {
   const base =
     source
       .replace(/\.jsonl?$/i, "")
       .replace(/[^\w.-]+/g, "-")
       .replace(/^-+|-+$/g, "") || "dump";
   const [date, time] = at.toISOString().slice(0, 16).split("T");
-  return `${base}.${kind}.${date.replace(/-/g, "")}-${time.replace(":", "")}.json`;
+  return `${base}.${label}.${date.replace(/-/g, "")}-${time.replace(":", "")}.json`;
+}
+
+/** `orders-dlq.json` exported as retry at 15:04 UTC becomes `orders-dlq.retry.20261110-1504.json`. */
+export function exportFileName(source: string, kind: ExportKind, at: Date): string {
+  return stampedFileName(source, kind, at);
+}
+
+export function sessionFileName(source: string, at: Date): string {
+  return stampedFileName(source, "session", at);
 }
 
 /** Saves through a temporary object URL; nothing is uploaded. */

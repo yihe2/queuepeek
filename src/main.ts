@@ -19,7 +19,13 @@ import {
   type PoisonReport,
 } from "./poison";
 import { restoreSession } from "./session/restore";
-import { dumpFingerprint, serializeSession, SessionError, type Session } from "./session/serialize";
+import {
+  dumpFingerprint,
+  parseSessionText,
+  serializeSession,
+  SessionError,
+  type Session,
+} from "./session/serialize";
 import { deleteSession, listSessions, loadSession, saveSession } from "./session/store";
 import { dumpOrder, nextSort, type JobSort, type SortKey } from "./sorting";
 import { DumpLoadError, parseDump } from "./load";
@@ -34,7 +40,7 @@ import {
 } from "./state";
 import "./styles.css";
 import type { Job, ParseIssue } from "./types";
-import { downloadJson, exportFileName } from "./ui/download";
+import { downloadJson, exportFileName, sessionFileName } from "./ui/download";
 import { escapeHtml } from "./ui/escape";
 import { readFilterBar, renderFilterBar, renderNoMatches, showFilterCount } from "./ui/filters";
 import { plural, shortTime } from "./ui/format";
@@ -56,6 +62,11 @@ root.innerHTML = `
     <p class="retry-summary" id="retry-summary"></p>
     <div class="exports" id="exports" hidden>
       <button type="button" data-save-session>Save session</button>
+      <button type="button" data-download-session>Download session</button>
+      <label class="file-button">
+        Open session
+        <input id="session-file" type="file" accept=".json,application/json" />
+      </label>
       <button type="button" data-export="retry"></button>
       <button type="button" data-export="leftover"></button>
       <button type="button" data-export="poison"></button>
@@ -110,6 +121,7 @@ const retryNode = byId("retry-summary");
 const exportsNode = byId("exports");
 const sessionOffer = byId("session-offer");
 const sessionsNode = byId("sessions");
+const sessionInput = byId<HTMLInputElement>("session-file");
 
 const EXPORT_LABELS: Record<ExportKind, string> = {
   retry: "Export retry",
@@ -317,6 +329,22 @@ function offerStoredSession(): void {
     });
 }
 
+function downloadSession(): void {
+  const session = currentSession();
+  const name = sessionFileName(sourceName, new Date(session.savedAt));
+  downloadJson(name, session);
+  setStatus(`Session written to ${name}. It holds edited payloads, so treat it like the dump.`);
+}
+
+function openSessionFile(file: File): void {
+  file
+    .text()
+    .then((text) => applySession(parseSessionText(text)))
+    .catch((error: unknown) => {
+      setStatus(error instanceof SessionError ? error.message : `Could not read ${file.name}.`, true);
+    });
+}
+
 function restoreStored(key: string): void {
   loadSession(key)
     .then(applySession)
@@ -440,6 +468,10 @@ exportsNode.addEventListener("click", (event) => {
     saveCurrentSession();
     return;
   }
+  if (closestData(event, "data-download-session")) {
+    downloadSession();
+    return;
+  }
   const kind = closestData(event, "data-export")?.dataset.export;
   if (kind) {
     exportJobs(kind as ExportKind);
@@ -533,6 +565,14 @@ payloadNode.addEventListener("click", (event) => {
     overrides = togglePoison(report, overrides, job.id);
     applyFilter();
   }
+});
+
+sessionInput.addEventListener("change", () => {
+  const file = sessionInput.files?.[0];
+  if (file) {
+    openSessionFile(file);
+  }
+  sessionInput.value = "";
 });
 
 input.addEventListener("change", () => {

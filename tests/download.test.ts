@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { exportFileName } from "../src/ui/download";
+import { exportFileName, sessionFileName } from "../src/ui/download";
 
 const at = new Date("2026-11-10T15:04:59Z");
 
@@ -17,5 +17,11 @@ describe("exportFileName", () => {
   it("falls back to a generic name", () => {
     expect(exportFileName(".json", "retry", at)).toBe("dump.retry.20261110-1504.json");
     expect(exportFileName("", "retry", at)).toBe("dump.retry.20261110-1504.json");
+  });
+});
+
+describe("sessionFileName", () => {
+  it("uses the same pattern with a session label", () => {
+    expect(sessionFileName("orders-dlq.json", at)).toBe("orders-dlq.session.20261110-1504.json");
   });
 });
