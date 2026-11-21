@@ -34,7 +34,7 @@ Workbench frozen; the remaining items belong to the poison and export phase.
 
 - Redis-specific dump quirks beyond "list of JSON"
 - dump compare
-- session restore
+- [x] session restore
 - UI redaction of secret keys
 - vendor-shaped retry files (SQS move task, Sidekiq retry)
 - virtualized table for very large dumps
