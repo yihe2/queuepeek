@@ -16,7 +16,7 @@ samples/
 
 1. Choose the producer folder. If the file is not vendor-shaped, use `generic/`.
 2. Keep dumps small. A handful of jobs is enough; large files belong in `samples/large/` later if we need perf cases.
-3. Prefer realistic keys (`orderId`, `template`) but no live secrets. Use `ops@example.com`, not a real mailbox, and fake receipt handles.
+3. Prefer realistic keys (`orderId`, `template`) but no live secrets. Use `ops@example.com`, not a real mailbox, and fake receipt handles. When a fixture needs a secret, make the fake obvious (`FAKE-`, `not-a-real-`) and use the Stripe test card `4242424242424242`.
 4. If the dump is supposed to fail format detection, name it `mixed.*` or `invalid.*` and say why in a sibling `.md` note.
 5. JSONL: one record per line, no trailing comma, blank lines allowed.
 
@@ -24,6 +24,7 @@ samples/
 
 - `generic/orders.jsonl` — three failed jobs, two of them the same payload (poison-rule bait later)
 - `generic/tiny.json` — a one-element JSON array for the array loader
+- `generic/secrets.jsonl` — six jobs carrying obviously fake secrets for demoing redaction: a Bearer header (twice, so it also trips the repeat rule), a password and API key, a card number and CVC, a Basic credential in free text plus a password inside a JSON string, and one clean job whose `author` and `tokens_used` keys must not be hidden. Every value is made up; keep it that way
 - `sqs/orders-dlq.json` — four DLQ messages: two identical Lambda timeouts, one SNS-wrapped refund event, one plain-text body with no source queue
 - `sidekiq/dead-set.json` — four dead jobs: two identical ActiveJob `OrderSyncJob` timeouts, an SMTP auth failure, and an import worker with retries disabled
 - `redis/orders-list.json` — three generic order failures stored as JSON strings, one with a high attempt count
