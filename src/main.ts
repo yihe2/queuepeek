@@ -1,6 +1,16 @@
 import { toJobs } from "./adapters";
 import { assertSingleProducer, detectDumpFormat, MixedDumpError } from "./detect";
-import { editPayload, isEdited, isIncluded, noEdits, retrySummary, revertPayload, setIncluded, type Edits } from "./edits";
+import {
+  editPayload,
+  getEdit,
+  isEdited,
+  isIncluded,
+  noEdits,
+  retrySummary,
+  revertPayload,
+  setIncluded,
+  type Edits,
+} from "./edits";
 import { buildExport, ExportError, type ExportKind } from "./export/files";
 import { partitionJobs, type Partition } from "./export/partition";
 import { emptyFilter, filterJobs, filterOptions, type FilterOptions, type JobFilter } from "./filters";
@@ -18,6 +28,7 @@ import {
   type PoisonOverrides,
   type PoisonReport,
 } from "./poison";
+import { redactPayload, redactText, type RedactedPayload } from "./redact";
 import { restoreSession } from "./session/restore";
 import {
   dumpFingerprint,
@@ -43,8 +54,8 @@ import type { Job, ParseIssue } from "./types";
 import { downloadJson, exportFileName, sessionFileName } from "./ui/download";
 import { escapeHtml } from "./ui/escape";
 import { readFilterBar, renderFilterBar, renderNoMatches, showFilterCount } from "./ui/filters";
-import { plural, shortTime } from "./ui/format";
-import { prettyPayload, renderPayload, showPayloadCheck, type PoisonView } from "./ui/payload";
+import { payloadPreview, plural, shortTime } from "./ui/format";
+import { prettyPayload, renderPayload, showPayloadCheck, type PoisonView, type SecretView } from "./ui/payload";
 import { renderSessionList } from "./ui/sessions";
 import { renderGroupList } from "./ui/sidebar";
 import { markEdited, renderJobTable } from "./ui/table";
@@ -60,6 +71,10 @@ root.innerHTML = `
     <h1>Queuepeek</h1>
     <p>Dead-letter workbench</p>
     <p class="retry-summary" id="retry-summary"></p>
+    <label class="redact-toggle" title="Hide passwords, tokens and similar fields on screen">
+      <input type="checkbox" id="redact-toggle" checked />
+      Redact secrets
+    </label>
     <div class="exports" id="exports" hidden>
       <button type="button" data-save-session>Save session</button>
       <button type="button" data-download-session>Download session</button>
@@ -122,6 +137,7 @@ const exportsNode = byId("exports");
 const sessionOffer = byId("session-offer");
 const sessionsNode = byId("sessions");
 const sessionInput = byId<HTMLInputElement>("session-file");
+const redactToggle = byId<HTMLInputElement>("redact-toggle");
 
 const EXPORT_LABELS: Record<ExportKind, string> = {
   retry: "Export retry",
@@ -140,8 +156,32 @@ let edits: Edits = noEdits;
 let report: PoisonReport = findPoison([]);
 let overrides: PoisonOverrides = noOverrides;
 let sourceName = "";
+let redacting = true;
+let revealed = new Set<string>();
 
 const poisoned = (jobId: string) => isPoison(report, overrides, jobId);
+
+/** Redacts what the editor would show: the edit if there is one, otherwise the original payload. */
+function redactedView(job: Job): RedactedPayload {
+  const edit = getEdit(edits, job.id).text;
+  return edit === null ? redactPayload(job) : redactText(edit);
+}
+
+function previewText(job: Job): string {
+  return redacting ? payloadPreview({ ...job, payloadText: redactPayload(job).compact }) : payloadPreview(job);
+}
+
+/** Editing redacted text would write "[redacted]" back into the payload, so masked jobs are read-only. */
+function secretView(job: Job | null): SecretView {
+  if (job === null || !redacting) {
+    return { paths: [], masked: null };
+  }
+  const view = redactedView(job);
+  if (view.paths.length === 0) {
+    return { paths: [], masked: null };
+  }
+  return { paths: view.paths, masked: revealed.has(job.id) ? null : view.pretty };
+}
 
 function poisonView(job: Job | null): PoisonView {
   return {
@@ -181,10 +221,10 @@ function render(): void {
   if (noMatches) {
     renderNoMatches(jobsNode, jobs.length);
   } else {
-    renderJobTable(jobsNode, selectedGroup(state), state.selectedJobId, sort, edits, poisoned);
+    renderJobTable(jobsNode, selectedGroup(state), state.selectedJobId, sort, edits, poisoned, previewText);
   }
   const job = selectedJob(state);
-  renderPayload(payloadNode, job, edits, poisonView(job));
+  renderPayload(payloadNode, job, edits, poisonView(job), secretView(job));
   renderRetrySummary();
 }
 
@@ -238,6 +278,7 @@ function focusJob(jobId: string): void {
     return;
   }
   state = selectJob(selectGroup(state, group.id), jobId);
+  revealed.add(jobId);
   render();
   payloadNode.querySelector<HTMLTextAreaElement>("[data-payload-editor]")?.focus();
 }
@@ -426,6 +467,7 @@ function loadFile(file: File): void {
 
       sourceName = file.name;
       edits = noEdits;
+      revealed = new Set();
       report = findPoison(loaded);
       overrides = noOverrides;
       resetFilters(loaded);
@@ -450,6 +492,7 @@ function loadFile(file: File): void {
       state = emptyState;
       sourceName = "";
       edits = noEdits;
+      revealed = new Set();
       report = findPoison([]);
       overrides = noOverrides;
       resetFilters([]);
@@ -564,7 +607,20 @@ payloadNode.addEventListener("click", (event) => {
   } else if (job && closestData(event, "data-toggle-poison")) {
     overrides = togglePoison(report, overrides, job.id);
     applyFilter();
+  } else if (job && closestData(event, "data-reveal-payload")) {
+    revealed.add(job.id);
+    render();
+    payloadNode.querySelector<HTMLTextAreaElement>("[data-payload-editor]")?.focus();
+  } else if (job && closestData(event, "data-hide-payload")) {
+    revealed.delete(job.id);
+    render();
   }
+});
+
+redactToggle.addEventListener("change", () => {
+  redacting = redactToggle.checked;
+  revealed = new Set();
+  render();
 });
 
 sessionInput.addEventListener("change", () => {

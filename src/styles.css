@@ -158,6 +158,57 @@ textarea.payload.is-invalid {
   border-color: var(--accent);
 }
 
+pre.payload.is-redacted {
+  max-height: 60vh;
+  overflow: auto;
+  border-style: dashed;
+}
+
+.secret-note {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.6rem;
+  margin-bottom: 0.5rem;
+  padding: 0.45rem 0.6rem;
+  border-left: 3px solid var(--accent);
+  background: var(--panel);
+  font-size: 0.8rem;
+}
+
+.secret-note code {
+  color: var(--muted);
+  font-size: 0.75rem;
+}
+
+.secret-note .revert {
+  flex: none;
+}
+
+.secret-note.is-revealed {
+  border-left-color: #b5474f;
+}
+
+.secret-hint {
+  margin: 0.5rem 0 0;
+  color: var(--muted);
+  font-size: 0.78rem;
+}
+
+.redact-toggle {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  font-size: 0.8rem;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.redact-toggle input {
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+
 .payload-error {
   margin: 0.5rem 0 0;
   color: #f0b9bd;

@@ -54,7 +54,38 @@ function renderPoison(view: PoisonView): string {
     </section>`;
 }
 
-export function renderPayload(container: Element, job: Job | null, edits: Edits, poison: PoisonView): void {
+export type SecretView = {
+  /** Where secrets were found; empty when the payload has none. */
+  paths: string[];
+  /** Redacted text to show read-only, or `null` when the payload is revealed (or redaction is off). */
+  masked: string | null;
+};
+
+const MAX_LISTED_PATHS = 4;
+
+function listPaths(paths: string[]): string {
+  const shown = paths.slice(0, MAX_LISTED_PATHS).map((path) => `<code>${escapeHtml(path)}</code>`);
+  const more = paths.length > MAX_LISTED_PATHS ? ` and ${paths.length - MAX_LISTED_PATHS} more` : "";
+  return `${shown.join(", ")}${more}`;
+}
+
+function renderMasked(job: Job, edits: Edits, secrets: SecretView & { masked: string }): string {
+  return `
+    <div class="secret-note">
+      <span>${secrets.paths.length === 1 ? "1 secret hidden" : `${secrets.paths.length} secrets hidden`}: ${listPaths(secrets.paths)}</span>
+      <button type="button" class="revert" data-reveal-payload>Reveal to edit</button>
+    </div>
+    <pre class="payload is-redacted"><code>${escapeHtml(secrets.masked)}</code></pre>
+    ${isEdited(edits, job.id) ? `<p class="secret-hint">This payload has an edit; reveal it to see or change the edit.</p>` : ""}`;
+}
+
+export function renderPayload(
+  container: Element,
+  job: Job | null,
+  edits: Edits,
+  poison: PoisonView,
+  secrets: SecretView,
+): void {
   if (!job) {
     container.innerHTML = `<p class="empty">Select a job to see its payload.</p>`;
     return;
@@ -69,8 +100,7 @@ export function renderPayload(container: Element, job: Job | null, edits: Edits,
   ];
   const text = payloadText(edits, job.id, prettyPayload(job));
   const rows = Math.min(MAX_ROWS, Math.max(MIN_ROWS, text.split("\n").length + 1));
-
-  container.innerHTML = `
+  const head = `
     <dl class="job-fields">
       ${fields.map(([label, value]) => `<dt>${label}</dt><dd>${escapeHtml(value)}</dd>`).join("")}
     </dl>
@@ -78,7 +108,24 @@ export function renderPayload(container: Element, job: Job | null, edits: Edits,
     <label class="include">
       <input type="checkbox" data-include-job="${escapeHtml(job.id)}"${isIncluded(edits, job.id) ? " checked" : ""} />
       Include in retry batch
-    </label>
+    </label>`;
+
+  if (secrets.masked !== null) {
+    container.innerHTML = head + renderMasked(job, edits, { ...secrets, masked: secrets.masked });
+    return;
+  }
+
+  const revealed =
+    secrets.paths.length === 0
+      ? ""
+      : `<div class="secret-note is-revealed">
+          <span>Showing ${secrets.paths.length === 1 ? "1 secret" : `${secrets.paths.length} secrets`} for this job.</span>
+          <button type="button" class="revert" data-hide-payload>Hide</button>
+        </div>`;
+
+  container.innerHTML = `
+    ${head}
+    ${revealed}
     <div class="editor-head">
       <span class="editor-state" data-editor-state></span>
       <button type="button" class="revert" data-revert-payload hidden>Revert</button>

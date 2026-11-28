@@ -11,7 +11,10 @@ const POISON_TAG = `<span class="tag tag-poison" title="Poison: retrying will no
 
 export type PoisonCheck = (jobId: string) => boolean;
 
-function renderRow(job: Job, selected: boolean, edits: Edits, poisoned: PoisonCheck): string {
+/** One-line payload text for the preview column; redaction swaps this out. */
+export type PreviewText = (job: Job) => string;
+
+function renderRow(job: Job, selected: boolean, edits: Edits, poisoned: PoisonCheck, preview: PreviewText): string {
   const edited = isEdited(edits, job.id);
   const poison = poisoned(job.id);
   const classes = [selected ? "is-selected" : "", edited ? "is-edited" : "", poison ? "is-poison" : ""]
@@ -28,7 +31,7 @@ function renderRow(job: Job, selected: boolean, edits: Edits, poisoned: PoisonCh
       <td>${escapeHtml(queueName(job.queue))}</td>
       <td class="num">${job.attempts}</td>
       <td class="time">${escapeHtml(shortTime(job.failedAt))}</td>
-      <td class="preview"><code>${escapeHtml(payloadPreview(job))}</code></td>
+      <td class="preview"><code>${escapeHtml(preview(job))}</code></td>
     </tr>`;
 }
 
@@ -90,6 +93,7 @@ export function renderJobTable(
   sort: JobSort,
   edits: Edits,
   poisoned: PoisonCheck,
+  preview: PreviewText = payloadPreview,
 ): void {
   if (!group) {
     container.innerHTML = "";
@@ -117,7 +121,7 @@ export function renderJobTable(
           </tr>
         </thead>
         <tbody>${sortJobs(group.jobs, sort)
-          .map((job) => renderRow(job, job.id === selectedJobId, edits, poisoned))
+          .map((job) => renderRow(job, job.id === selectedJobId, edits, poisoned, preview))
           .join("")}</tbody>
       </table>
     </div>`;
