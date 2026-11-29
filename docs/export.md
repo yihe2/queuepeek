@@ -25,6 +25,7 @@ The buttons in the top bar show how many jobs each file would hold and are disab
   "kind": "retry",
   "source": "orders-dlq.json",
   "exportedAt": "2026-11-13T19:42:00.000Z",
+  "redacted": false,
   "count": 1,
   "records": [
     {
@@ -44,6 +45,7 @@ The buttons in the top bar show how many jobs each file would hold and are disab
 ```
 
 - `payload` is JSON when the job's payload arrived as JSON, and a string when it arrived as plain text. Edited JSON is parsed back, so the file never holds JSON-inside-a-string.
+- `redacted` is `true` only for a poison or leftover file written with **Redact files** ticked. Those payloads have secrets replaced (see [redaction.md](redaction.md)) and cannot be replayed. A retry file is never redacted.
 - The error fields are the original failure, even next to an edited payload, so whoever runs the retry knows what it is meant to fix.
 - `version` changes only if a field is removed or changes meaning. New fields may be added within version 1.
 

@@ -72,6 +72,8 @@ The top bar counts jobs in the batch, edited jobs, and edited payloads that are 
 
 Edits and the batch live in memory and are cleared when a new dump is loaded, unless you save a session first (see [sessions.md](sessions.md)). The **Export** buttons in the top bar write the batch, the poison jobs, and the leftovers to files; see [export.md](export.md).
 
+Payloads with passwords, tokens, and similar fields are masked until you click **Reveal to edit** on a job, or turn off **Redact secrets** in the top bar. See [redaction.md](redaction.md) for what is and is not caught.
+
 ## Load Errors
 
 If a dump cannot be read (bad JSON, an unknown wrapper, or mixed producers), the error replaces the job table, the groups are cleared, and the drop zone returns to full size. Messages are listed in [load-errors.md](load-errors.md). Individual bad records do not count as load errors; they are skipped and listed under the drop zone.
