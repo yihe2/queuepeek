@@ -85,6 +85,10 @@ root.innerHTML = `
       <button type="button" data-export="retry"></button>
       <button type="button" data-export="leftover"></button>
       <button type="button" data-export="poison"></button>
+      <label class="redact-toggle" title="Scrub secrets from the leftover and poison files. The retry file is always exact.">
+        <input type="checkbox" id="redact-export" />
+        Redact files
+      </label>
     </div>
   </header>
   <div class="workspace">
@@ -138,6 +142,7 @@ const sessionOffer = byId("session-offer");
 const sessionsNode = byId("sessions");
 const sessionInput = byId<HTMLInputElement>("session-file");
 const redactToggle = byId<HTMLInputElement>("redact-toggle");
+const redactExport = byId<HTMLInputElement>("redact-export");
 
 const EXPORT_LABELS: Record<ExportKind, string> = {
   retry: "Export retry",
@@ -397,10 +402,11 @@ function restoreStored(key: string): void {
 function exportJobs(kind: ExportKind): void {
   const at = new Date();
   try {
-    const file = buildExport(kind, sourceName, currentPartition()[kind], edits, at);
+    const file = buildExport(kind, sourceName, currentPartition()[kind], edits, at, { redact: redactExport.checked });
     const name = exportFileName(sourceName, kind, at);
     downloadJson(name, file);
-    setStatus(`Exported ${plural(file.count, "job")} to ${name}.`);
+    const note = file.redacted ? " Secrets were redacted; this file cannot be replayed." : "";
+    setStatus(`Exported ${plural(file.count, "job")} to ${name}.${note}`);
   } catch (error) {
     if (!(error instanceof ExportError)) {
       throw error;

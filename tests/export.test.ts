@@ -76,6 +76,47 @@ describe("poison and leftover exports", () => {
   });
 });
 
+describe("redacted exports", () => {
+  const secret = makeJob({
+    id: "s-1",
+    payload: { user: "ada", password: "hunter22", headers: { Authorization: "Bearer abcdefghij" } },
+    payloadText: '{"user":"ada","password":"hunter22","headers":{"Authorization":"Bearer abcdefghij"}}',
+  });
+
+  it("are off by default", () => {
+    const file = buildExport("leftover", "d.json", [secret], noEdits, at);
+
+    expect(file.redacted).toBe(false);
+    expect(file.records[0].payload).toMatchObject({ password: "hunter22" });
+  });
+
+  it("scrub poison and leftover payloads when asked", () => {
+    for (const kind of ["poison", "leftover"] as const) {
+      const file = buildExport(kind, "d.json", [secret], noEdits, at, { redact: true });
+
+      expect(file.redacted).toBe(true);
+      expect(file.records[0].payload).toEqual({
+        user: "ada",
+        password: "[redacted]",
+        headers: { Authorization: "[redacted]" },
+      });
+    }
+  });
+
+  it("never apply to the retry file", () => {
+    const file = buildExport("retry", "d.json", [secret], noEdits, at, { redact: true });
+
+    expect(file.redacted).toBe(false);
+    expect(file.records[0].payload).toMatchObject({ password: "hunter22" });
+  });
+
+  it("leave the job itself untouched", () => {
+    buildExport("poison", "d.json", [secret], noEdits, at, { redact: true });
+
+    expect(secret.payload).toMatchObject({ password: "hunter22" });
+  });
+});
+
 describe("export shape", () => {
   const sqsJob = makeJob({
     id: "m-1",
@@ -93,7 +134,16 @@ describe("export shape", () => {
   it("has a fixed set of top-level and record keys", () => {
     const file = buildExport("retry", "d.json", [sqsJob], noEdits, at);
 
-    expect(Object.keys(file)).toEqual(["format", "version", "kind", "source", "exportedAt", "count", "records"]);
+    expect(Object.keys(file)).toEqual([
+      "format",
+      "version",
+      "kind",
+      "source",
+      "exportedAt",
+      "redacted",
+      "count",
+      "records",
+    ]);
     expect(Object.keys(file.records[0])).toEqual([
       "id",
       "queue",

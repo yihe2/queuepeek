@@ -1,4 +1,5 @@
 import { checkPayload, getEdit, type Edits } from "../edits";
+import { redactValue } from "../redact";
 import type { Job, Producer } from "../types";
 import { vendorIds, type VendorIds } from "./vendor";
 
@@ -31,8 +32,15 @@ export type ExportFile = {
   /** File name of the dump the jobs came from. */
   source: string;
   exportedAt: string;
+  /** True when secret fields were replaced; such a file cannot be replayed as-is. */
+  redacted: boolean;
   count: number;
   records: ExportRecord[];
+};
+
+export type ExportOptions = {
+  /** Scrub secret fields from poison and leftover payloads. Ignored for retry. */
+  redact?: boolean;
 };
 
 /** Thrown instead of writing a file that would retry a payload the operator left broken. */
@@ -58,12 +66,13 @@ function editedPayload(job: Job, text: string): unknown {
   return JSON.parse(text);
 }
 
-function toRecord(job: Job, text: string | null): ExportRecord {
+function toRecord(job: Job, text: string | null, redact: boolean): ExportRecord {
+  const payload = text === null ? originalPayload(job) : editedPayload(job, text);
   return {
     id: job.id,
     queue: job.queue,
     producer: job.producer,
-    payload: text === null ? originalPayload(job) : editedPayload(job, text),
+    payload: redact ? redactValue(payload).value : payload,
     edited: text !== null,
     attempts: job.attempts,
     errorClass: job.errorClass,
@@ -88,18 +97,31 @@ function assertRetryable(jobs: Job[], edits: Edits): void {
   );
 }
 
-export function buildExport(kind: ExportKind, source: string, jobs: Job[], edits: Edits, exportedAt: Date): ExportFile {
+/**
+ * A retry file is never redacted: replaying it would send "[redacted]" to the consumer
+ * in place of the real password or token.
+ */
+export function buildExport(
+  kind: ExportKind,
+  source: string,
+  jobs: Job[],
+  edits: Edits,
+  exportedAt: Date,
+  options: ExportOptions = {},
+): ExportFile {
   if (kind === "retry") {
     assertRetryable(jobs, edits);
   }
 
-  const records = jobs.map((job) => toRecord(job, kind === "retry" ? getEdit(edits, job.id).text : null));
+  const redact = kind !== "retry" && options.redact === true;
+  const records = jobs.map((job) => toRecord(job, kind === "retry" ? getEdit(edits, job.id).text : null, redact));
   return {
     format: EXPORT_FORMAT,
     version: EXPORT_VERSION,
     kind,
     source,
     exportedAt: exportedAt.toISOString(),
+    redacted: redact,
     count: records.length,
     records,
   };
