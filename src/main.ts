@@ -1,5 +1,4 @@
-import { toJobs } from "./adapters";
-import { assertSingleProducer, detectDumpFormat, MixedDumpError } from "./detect";
+import { MixedDumpError } from "./detect";
 import {
   editPayload,
   getEdit,
@@ -39,7 +38,8 @@ import {
 } from "./session/serialize";
 import { deleteSession, listSessions, loadSession, saveSession } from "./session/store";
 import { dumpOrder, nextSort, type JobSort, type SortKey } from "./sorting";
-import { DumpLoadError, parseDump } from "./load";
+import { DumpLoadError } from "./load";
+import { readDump } from "./read-dump";
 import {
   emptyState,
   loadGroups,
@@ -462,14 +462,7 @@ function loadFile(file: File): void {
   file
     .text()
     .then((text) => {
-      const { records, issues } = parseDump(file.name, text);
-      const encoded = records.length > 0 && records.every((entry) => entry.encoded);
-      const detection = detectDumpFormat(
-        records.map((entry) => entry.record),
-        { encoded },
-      );
-      assertSingleProducer(detection);
-      const loaded = toJobs(records, detection.producer);
+      const { jobs: loaded, issues, producer } = readDump(file.name, text);
 
       sourceName = file.name;
       edits = noEdits;
@@ -484,7 +477,7 @@ function loadFile(file: File): void {
       setStatus(
         `${plural(loaded.length, "job")} · ` +
           `${plural(state.groups.filter((group) => group.id !== POISON_GROUP_ID).length, "group")} · ` +
-          `${plural(poisonJobs(loaded, report, overrides).length, "poison job")} · ${detection.producer} · ` +
+          `${plural(poisonJobs(loaded, report, overrides).length, "poison job")} · ${producer} · ` +
           `${plural(issues.length, "parse issue")}`,
       );
       offerStoredSession();
