@@ -862,3 +862,143 @@ pre.payload.is-redacted {
 .status.is-error {
   color: #f0b9bd;
 }
+
+.stage.is-comparing .filter-bar,
+.stage.is-comparing .jobs-panel {
+  display: none;
+}
+
+.compare-panel[hidden] {
+  display: none;
+}
+
+.compare-head {
+  display: flex;
+  align-items: baseline;
+  gap: 0.75rem;
+}
+
+.compare-head h2 {
+  margin: 0;
+  font-size: 1rem;
+}
+
+.compare-files {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--muted);
+  font-size: 0.82rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.compare-note {
+  margin: 0.35rem 0 0.9rem;
+  color: var(--muted);
+  font-size: 0.8rem;
+}
+
+.compare-totals {
+  display: flex;
+  gap: 0.6rem;
+  margin: 0 0 1rem;
+  padding: 0;
+  list-style: none;
+}
+
+.compare-totals li {
+  padding: 0.5rem 0.8rem;
+  border: 1px solid var(--line);
+  border-left-width: 3px;
+  background: var(--panel);
+  font-size: 0.85rem;
+}
+
+.compare-totals strong {
+  margin-right: 0.25rem;
+  font-size: 1.1rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.compare-totals span {
+  color: var(--muted);
+  font-size: 0.78rem;
+}
+
+.compare-totals .is-added {
+  border-left-color: #b5474f;
+}
+
+.compare-totals .is-gone {
+  border-left-color: #4f9a6b;
+}
+
+.compare-totals .is-still {
+  border-left-color: var(--accent);
+}
+
+.compare-groups {
+  width: 100%;
+  margin-bottom: 1rem;
+  border-collapse: collapse;
+  font-size: 0.82rem;
+}
+
+.compare-groups th,
+.compare-groups td {
+  padding: 0.35rem 0.5rem;
+  border-bottom: 1px solid var(--line);
+  text-align: left;
+  vertical-align: top;
+}
+
+.compare-groups th {
+  color: var(--muted);
+  font-weight: 600;
+}
+
+.compare-groups .num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.compare-message {
+  display: block;
+  color: var(--muted);
+  font-size: 0.76rem;
+}
+
+.delta.is-up {
+  color: #f0b9bd;
+}
+
+.delta.is-down {
+  color: #9fd8b2;
+}
+
+.compare-list {
+  margin-bottom: 0.75rem;
+  border: 1px solid var(--line);
+}
+
+.compare-list summary {
+  padding: 0.45rem 0.65rem;
+  background: var(--panel);
+  font-size: 0.85rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.compare-list summary span {
+  margin-left: 0.3rem;
+  color: var(--muted);
+  font-weight: 400;
+}
+
+.compare-list .more {
+  margin: 0;
+  padding: 0.4rem 0.65rem;
+  color: var(--muted);
+  font-size: 0.78rem;
+}

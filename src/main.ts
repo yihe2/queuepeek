@@ -1,3 +1,4 @@
+import { compareDumps, deltaTotals, type DumpDelta } from "./compare";
 import { MixedDumpError } from "./detect";
 import {
   editPayload,
@@ -52,6 +53,7 @@ import {
 import "./styles.css";
 import type { Job, ParseIssue } from "./types";
 import { downloadJson, exportFileName, sessionFileName } from "./ui/download";
+import { renderCompare } from "./ui/compare";
 import { escapeHtml } from "./ui/escape";
 import { readFilterBar, renderFilterBar, renderNoMatches, showFilterCount } from "./ui/filters";
 import { payloadPreview, plural, shortTime } from "./ui/format";
@@ -82,6 +84,10 @@ root.innerHTML = `
         Open session
         <input id="session-file" type="file" accept=".json,application/json" />
       </label>
+      <label class="file-button" title="Open a later dump of the same queue to see what is new, gone, and still failing">
+        Compare with…
+        <input id="compare-file" type="file" accept=".json,.jsonl,application/json" />
+      </label>
       <button type="button" data-export="retry"></button>
       <button type="button" data-export="leftover"></button>
       <button type="button" data-export="poison"></button>
@@ -97,7 +103,7 @@ root.innerHTML = `
       <div id="groups"></div>
       <section class="sessions" id="sessions"></section>
     </aside>
-    <main class="stage">
+    <main class="stage" id="stage">
       <label class="dropzone" id="dropzone">
         <input id="dump-file" type="file" accept=".json,.jsonl,application/json" />
         <strong>Drop a dump here</strong>
@@ -107,6 +113,7 @@ root.innerHTML = `
       <div class="load-error" id="load-error" role="alert" hidden></div>
       <div class="session-offer" id="session-offer" hidden></div>
       <ul class="issues" id="issues" hidden></ul>
+      <section class="compare-panel" id="compare" hidden></section>
       <form class="filter-bar" id="filters" hidden></form>
       <section class="jobs-panel" id="jobs"></section>
     </main>
@@ -143,6 +150,9 @@ const sessionsNode = byId("sessions");
 const sessionInput = byId<HTMLInputElement>("session-file");
 const redactToggle = byId<HTMLInputElement>("redact-toggle");
 const redactExport = byId<HTMLInputElement>("redact-export");
+const stage = byId("stage");
+const compareNode = byId("compare");
+const compareInput = byId<HTMLInputElement>("compare-file");
 
 const EXPORT_LABELS: Record<ExportKind, string> = {
   retry: "Export retry",
@@ -163,6 +173,10 @@ let overrides: PoisonOverrides = noOverrides;
 let sourceName = "";
 let redacting = true;
 let revealed = new Set<string>();
+
+/** A second dump opened for compare. It is never edited, flagged, saved, or exported. */
+type Comparison = { name: string; delta: DumpDelta };
+let comparison: Comparison | null = null;
 
 const poisoned = (jobId: string) => isPoison(report, overrides, jobId);
 
@@ -399,6 +413,41 @@ function restoreStored(key: string): void {
     });
 }
 
+function showComparison(): void {
+  if (comparison) {
+    renderCompare(compareNode, comparison.delta, { before: sourceName, after: comparison.name });
+  } else {
+    compareNode.innerHTML = "";
+  }
+  compareNode.toggleAttribute("hidden", comparison === null);
+  stage.classList.toggle("is-comparing", comparison !== null);
+}
+
+function closeComparison(): void {
+  comparison = null;
+  showComparison();
+}
+
+/** The loaded dump is the earlier one; the file opened here is the later one. */
+function openCompareFile(file: File): void {
+  file
+    .text()
+    .then((text) => {
+      const later = readDump(file.name, text);
+      comparison = { name: file.name, delta: compareDumps(jobs, later.jobs) };
+      showComparison();
+      const totals = deltaTotals(comparison.delta);
+      setStatus(
+        `Comparing ${sourceName} with ${file.name}: ${totals.added} new · ${totals.gone} gone · ${totals.still} still failing.`,
+      );
+    })
+    .catch((error: unknown) => {
+      const message =
+        error instanceof DumpLoadError || error instanceof MixedDumpError ? error.message : `Could not read ${file.name}.`;
+      setStatus(`Compare failed: ${message}`, true);
+    });
+}
+
 function exportJobs(kind: ExportKind): void {
   const at = new Date();
   try {
@@ -467,6 +516,7 @@ function loadFile(file: File): void {
       sourceName = file.name;
       edits = noEdits;
       revealed = new Set();
+      closeComparison();
       report = findPoison(loaded);
       overrides = noOverrides;
       resetFilters(loaded);
@@ -492,6 +542,7 @@ function loadFile(file: File): void {
       sourceName = "";
       edits = noEdits;
       revealed = new Set();
+      closeComparison();
       report = findPoison([]);
       overrides = noOverrides;
       resetFilters([]);
@@ -620,6 +671,20 @@ redactToggle.addEventListener("change", () => {
   redacting = redactToggle.checked;
   revealed = new Set();
   render();
+});
+
+compareNode.addEventListener("click", (event) => {
+  if (closestData(event, "data-close-compare")) {
+    closeComparison();
+  }
+});
+
+compareInput.addEventListener("change", () => {
+  const file = compareInput.files?.[0];
+  if (file) {
+    openCompareFile(file);
+  }
+  compareInput.value = "";
 });
 
 sessionInput.addEventListener("change", () => {
