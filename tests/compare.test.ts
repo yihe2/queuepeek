@@ -43,6 +43,34 @@ describe("compareDumps", () => {
   it("reports everything as new when the earlier dump is empty", () => {
     expect(compareDumps([], after)).toEqual({ added: after, gone: [], still: [] });
   });
+
+  it("is read-only: neither dump nor any job is modified", () => {
+    const left = [job("a"), job("b")];
+    const right = [job("b", { attempts: 9 }), job("n")];
+    const snapshot = JSON.stringify([left, right]);
+
+    compareDumps(left, right);
+
+    expect(JSON.stringify([left, right])).toBe(snapshot);
+  });
+
+  it("hands back the same job objects rather than copies", () => {
+    const left = [job("a")];
+    const right = [job("a")];
+
+    const [match] = compareDumps(left, right).still;
+
+    expect(match.before).toBe(left[0]);
+    expect(match.after).toBe(right[0]);
+  });
+
+  it("swapping the dumps swaps new and gone", () => {
+    const forward = compareDumps(before, after);
+    const back = compareDumps(after, before);
+
+    expect(ids(back.added)).toEqual(ids(forward.gone));
+    expect(ids(back.gone)).toEqual(ids(forward.added));
+  });
 });
 
 describe("redriven jobs", () => {

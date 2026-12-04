@@ -996,6 +996,18 @@ pre.payload.is-redacted {
   font-weight: 400;
 }
 
+.compare-list tr.is-openable {
+  cursor: pointer;
+}
+
+.compare-list tr.is-openable:hover td {
+  background: var(--panel);
+}
+
+.compare-list tr.is-openable .job-id {
+  color: var(--accent);
+}
+
 .compare-list .more {
   margin: 0;
   padding: 0.4rem 0.65rem;

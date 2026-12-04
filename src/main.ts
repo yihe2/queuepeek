@@ -175,8 +175,18 @@ let redacting = true;
 let revealed = new Set<string>();
 
 /** A second dump opened for compare. It is never edited, flagged, saved, or exported. */
-type Comparison = { name: string; delta: DumpDelta };
+type Comparison = {
+  name: string;
+  other: Job[];
+  /** By default the loaded dump is the earlier one; swapped makes it the later one. */
+  swapped: boolean;
+  delta: DumpDelta;
+};
 let comparison: Comparison | null = null;
+
+function buildComparison(name: string, other: Job[], swapped: boolean): Comparison {
+  return { name, other, swapped, delta: swapped ? compareDumps(other, jobs) : compareDumps(jobs, other) };
+}
 
 const poisoned = (jobId: string) => isPoison(report, overrides, jobId);
 
@@ -284,8 +294,8 @@ function setStatus(text: string, isError = false): void {
   status.classList.toggle("is-error", isError);
 }
 
-/** Brings a job into view, clearing filters if they hide it, and puts the caret in its editor. */
-function focusJob(jobId: string): void {
+/** Brings a job into view, clearing filters if they hide it. With `edit`, also reveals it and puts the caret in its editor. */
+function focusJob(jobId: string, edit = true): void {
   const find = () =>
     state.groups.find((group) => group.id !== POISON_GROUP_ID && group.jobs.some((job) => job.id === jobId));
   let group = find();
@@ -297,9 +307,13 @@ function focusJob(jobId: string): void {
     return;
   }
   state = selectJob(selectGroup(state, group.id), jobId);
-  revealed.add(jobId);
+  if (edit) {
+    revealed.add(jobId);
+  }
   render();
-  payloadNode.querySelector<HTMLTextAreaElement>("[data-payload-editor]")?.focus();
+  if (edit) {
+    payloadNode.querySelector<HTMLTextAreaElement>("[data-payload-editor]")?.focus();
+  }
 }
 
 function currentSession(): Session {
@@ -415,7 +429,10 @@ function restoreStored(key: string): void {
 
 function showComparison(): void {
   if (comparison) {
-    renderCompare(compareNode, comparison.delta, { before: sourceName, after: comparison.name });
+    const names = comparison.swapped
+      ? { before: comparison.name, after: sourceName }
+      : { before: sourceName, after: comparison.name };
+    renderCompare(compareNode, comparison.delta, names, comparison.swapped ? "after" : "before");
   } else {
     compareNode.innerHTML = "";
   }
@@ -428,13 +445,11 @@ function closeComparison(): void {
   showComparison();
 }
 
-/** The loaded dump is the earlier one; the file opened here is the later one. */
 function openCompareFile(file: File): void {
   file
     .text()
     .then((text) => {
-      const later = readDump(file.name, text);
-      comparison = { name: file.name, delta: compareDumps(jobs, later.jobs) };
+      comparison = buildComparison(file.name, readDump(file.name, text).jobs, false);
       showComparison();
       const totals = deltaTotals(comparison.delta);
       setStatus(
@@ -676,6 +691,17 @@ redactToggle.addEventListener("change", () => {
 compareNode.addEventListener("click", (event) => {
   if (closestData(event, "data-close-compare")) {
     closeComparison();
+    return;
+  }
+  if (comparison && closestData(event, "data-swap-compare")) {
+    comparison = buildComparison(comparison.name, comparison.other, !comparison.swapped);
+    showComparison();
+    return;
+  }
+  const jobId = closestData(event, "data-compare-job")?.dataset.compareJob;
+  if (jobId !== undefined) {
+    closeComparison();
+    focusJob(jobId, false);
   }
 });
 
