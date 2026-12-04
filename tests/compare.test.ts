@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { compareDumps, payloadKey } from "../src/compare";
+import { compareDumps, deltaTotals, groupDeltas, payloadKey } from "../src/compare";
 import type { Job } from "../src/types";
 import { makeJob } from "./job-factory";
 
@@ -82,6 +82,49 @@ describe("redriven jobs", () => {
 
   it("do not match different payloads", () => {
     expect(compareDumps([order("m-1", 1)], [order("m-9", 2)]).still).toEqual([]);
+  });
+});
+
+describe("delta summaries", () => {
+  const timeout = { errorClass: "TimeoutError", errorMessage: "gateway timeout after 30s" };
+  const smtp = { errorClass: "SMTPError", errorMessage: "connection refused" };
+
+  const before = [job("t-1", timeout), job("t-2", timeout), job("s-1", smtp)];
+  const after = [
+    job("t-1", { ...timeout, errorMessage: "gateway timeout after 45s" }),
+    job("t-3", timeout),
+    job("t-4", timeout),
+    job("s-1", { errorClass: "TimeoutError", errorMessage: "gateway timeout after 30s" }),
+  ];
+  const delta = compareDumps(before, after);
+
+  it("totals add up to both dumps", () => {
+    expect(deltaTotals(delta)).toEqual({ before: 3, after: 4, added: 2, gone: 1, still: 2, redriven: 0 });
+  });
+
+  it("counts redriven matches", () => {
+    const moved = compareDumps([job("x-1")], [makeJob({ id: "x-2", payload: { ref: "x-1" }, payloadText: '{"ref":"x-1"}' })]);
+
+    expect(deltaTotals(moved)).toMatchObject({ still: 1, redriven: 1 });
+  });
+
+  it("groups by error with masked numbers, like the sidebar", () => {
+    const rows = groupDeltas(delta);
+
+    expect(rows.map((row) => [row.errorClass, row.before, row.after, row.added, row.gone, row.still])).toEqual([
+      ["TimeoutError", 2, 4, 2, 1, 2],
+      ["SMTPError", 1, 0, 0, 0, 0],
+    ]);
+  });
+
+  it("counts a job whose error changed under its latest error", () => {
+    const smtpRow = groupDeltas(delta).find((row) => row.errorClass === "SMTPError");
+
+    expect(smtpRow).toMatchObject({ before: 1, after: 0, still: 0 });
+  });
+
+  it("is empty for two empty dumps", () => {
+    expect(groupDeltas(compareDumps([], []))).toEqual([]);
   });
 });
 
