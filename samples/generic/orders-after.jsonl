@@ -1,0 +1,4 @@
+{"id":"job-1","queue":"orders","payload":{"orderId":1001,"amount":4290},"error":{"class":"TimeoutError","message":"payment gateway timeout"},"attempts":9,"failedAt":"2026-09-09T08:14:52Z"}
+{"id":"job-7","queue":"mailers","payload":{"template":"order-failed","to":"ops@example.com"},"error":"SMTPConnectionError","attempts":1,"failedAt":"2026-09-09T08:20:31Z"}
+{"id":"job-8","queue":"orders","payload":{"orderId":1004,"amount":1250},"error":{"class":"PaymentDeclined","message":"card declined by issuer"},"attempts":1,"failedAt":"2026-09-09T09:02:10Z"}
+{"id":"job-9","queue":"orders","payload":{"orderId":1005,"amount":980},"error":{"class":"TimeoutError","message":"payment gateway timeout"},"attempts":2,"failedAt":"2026-09-09T09:47:05Z"}

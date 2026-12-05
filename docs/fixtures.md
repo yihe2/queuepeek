@@ -23,6 +23,7 @@ samples/
 ## Current Files
 
 - `generic/orders.jsonl` — three failed jobs, two of them the same payload (poison-rule bait later)
+- `generic/orders-after.jsonl` — the same DLQ a day after `orders.jsonl`, for compare: `job-1` still failing, `job-2` gone, `job-3` redriven as `job-7` (same payload, keys reordered on purpose), and two new failures. Load `orders.jsonl`, then **Compare with…** this file: 2 new, 1 gone, 2 still failing (1 redriven)
 - `generic/tiny.json` — a one-element JSON array for the array loader
 - `generic/secrets.jsonl` — six jobs carrying obviously fake secrets for demoing redaction: a Bearer header (twice, so it also trips the repeat rule), a password and API key, a card number and CVC, a Basic credential in free text plus a password inside a JSON string, and one clean job whose `author` and `tokens_used` keys must not be hidden. Every value is made up; keep it that way
 - `sqs/orders-dlq.json` — four DLQ messages: two identical Lambda timeouts, one SNS-wrapped refund event, one plain-text body with no source queue
