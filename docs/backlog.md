@@ -33,7 +33,7 @@ Workbench frozen; the remaining items belong to the poison and export phase.
 ## Nice-To-Have Backlog
 
 - Redis-specific dump quirks beyond "list of JSON"
-- dump compare
+- [x] dump compare
 - [x] session restore
 - [x] UI redaction of secret keys
 - vendor-shaped retry files (SQS move task, Sidekiq retry)

@@ -74,6 +74,8 @@ Edits and the batch live in memory and are cleared when a new dump is loaded, un
 
 Payloads with passwords, tokens, and similar fields are masked until you click **Reveal to edit** on a job, or turn off **Redact secrets** in the top bar. See [redaction.md](redaction.md) for what is and is not caught.
 
+**Compare with…** opens a later dump of the same queue in place of the job table, read-only, to show what is new, gone, and still failing since the loaded dump. See [compare.md](compare.md).
+
 ## Load Errors
 
 If a dump cannot be read (bad JSON, an unknown wrapper, or mixed producers), the error replaces the job table, the groups are cleared, and the drop zone returns to full size. Messages are listed in [load-errors.md](load-errors.md). Individual bad records do not count as load errors; they are skipped and listed under the drop zone.
