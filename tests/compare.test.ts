@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { compareDumps, deltaTotals, groupDeltas, payloadKey } from "../src/compare";
+import { compareDumps, deltaTotals, groupDeltas, isUnchanged, payloadKey } from "../src/compare";
 import type { Job } from "../src/types";
 import { makeJob } from "./job-factory";
 
@@ -153,6 +153,53 @@ describe("delta summaries", () => {
 
   it("is empty for two empty dumps", () => {
     expect(groupDeltas(compareDumps([], []))).toEqual([]);
+  });
+});
+
+describe("edge cases", () => {
+  it("pairs duplicate ids in order instead of dropping the extra copy", () => {
+    const left = [job("d", { attempts: 1 }), job("d", { attempts: 2 })];
+    const right = [job("d", { attempts: 3 }), job("d", { attempts: 4 })];
+
+    const delta = compareDumps(left, right);
+
+    expect(delta.still.map((match) => [match.before.attempts, match.after.attempts, match.by])).toEqual([
+      [1, 3, "id"],
+      [2, 4, "id"],
+    ]);
+    expect(delta.gone).toEqual([]);
+  });
+
+  it("reports the spare copy of a duplicate id as gone", () => {
+    const delta = compareDumps([job("d"), job("d", { payload: "x", payloadText: "x" })], [job("d")]);
+
+    expect(delta.still).toHaveLength(1);
+    expect(delta.gone).toHaveLength(1);
+  });
+
+  it("finds nothing changed when a dump is compared with itself", () => {
+    const dump = [job("a"), job("b"), job("a")];
+    const totals = deltaTotals(compareDumps(dump, dump));
+
+    expect(totals).toMatchObject({ added: 0, gone: 0, still: 3 });
+    expect(isUnchanged(totals)).toBe(true);
+  });
+
+  it("does not call a redrive unchanged", () => {
+    const totals = deltaTotals(compareDumps([job("a")], [makeJob({ id: "b", payload: { ref: "a" }, payloadText: '{"ref":"a"}' })]));
+
+    expect(isUnchanged(totals)).toBe(false);
+  });
+
+  it("matches across producers by payload only", () => {
+    const sqs = makeJob({ id: "m-1", producer: "sqs", payload: { orderId: 1 }, payloadText: '{"orderId":1}' });
+    const generic = makeJob({ id: "job-1", producer: "generic", payload: { orderId: 1 }, payloadText: '{"orderId":1}' });
+
+    expect(compareDumps([sqs], [generic]).still.map((match) => match.by)).toEqual(["payload"]);
+  });
+
+  it("treats two empty dumps as unchanged", () => {
+    expect(isUnchanged(deltaTotals(compareDumps([], [])))).toBe(true);
   });
 });
 

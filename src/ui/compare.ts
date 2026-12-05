@@ -1,4 +1,4 @@
-import { deltaTotals, groupDeltas, type DumpDelta, type GroupDelta, type Match } from "../compare";
+import { deltaTotals, groupDeltas, isUnchanged, type DumpDelta, type GroupDelta, type Match } from "../compare";
 import { groupLabel } from "../grouping";
 import type { Job } from "../types";
 import { escapeHtml } from "./escape";
@@ -103,6 +103,10 @@ function section(title: string, count: number, rows: string[], open: boolean): s
 export function renderCompare(container: Element, delta: DumpDelta, names: CompareNames, current: CurrentSide): void {
   const totals = deltaTotals(delta);
   const redriven = totals.redriven === 0 ? "" : ` <span>(${totals.redriven} redriven under a new id)</span>`;
+  const unchanged =
+    isUnchanged(totals) && totals.before > 0
+      ? `<p class="compare-note is-unchanged">Nothing changed: every job is still failing under the same id. Did you open the same dump twice?</p>`
+      : "";
 
   container.innerHTML = `
     <header class="compare-head">
@@ -112,6 +116,7 @@ export function renderCompare(container: Element, delta: DumpDelta, names: Compa
       <button type="button" class="revert" data-close-compare>Back to triage</button>
     </header>
     <p class="compare-note">${plural(totals.before, "job")} before, ${plural(totals.after, "job")} after. Read-only: nothing here changes edits, flags, or exports.</p>
+    ${unchanged}
     <ul class="compare-totals">
       <li class="is-added"><strong>${totals.added}</strong> new</li>
       <li class="is-gone"><strong>${totals.gone}</strong> gone</li>

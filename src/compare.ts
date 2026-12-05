@@ -44,21 +44,27 @@ export function payloadKey(job: Job): string {
   return `${job.queue}\u0000${payload}`;
 }
 
-export function compareDumps(before: Job[], after: Job[]): DumpDelta {
-  const byId = new Map<string, Job>();
-  for (const job of before) {
-    if (!byId.has(job.id)) {
-      byId.set(job.id, job);
-    }
+/** Groups jobs by a key, keeping dump order inside each bucket. */
+function bucket(jobs: Job[], key: (job: Job) => string): Map<string, Job[]> {
+  const buckets = new Map<string, Job[]>();
+  for (const job of jobs) {
+    const k = key(job);
+    buckets.set(k, [...(buckets.get(k) ?? []), job]);
   }
+  return buckets;
+}
+
+export function compareDumps(before: Job[], after: Job[]): DumpDelta {
+  // Ids are not always unique (generic dumps, a message dumped twice), so copies pair off in order.
+  const byId = bucket(before, (job) => job.id);
 
   const matched = new Set<Job>();
   const pairs = new Map<Job, Match>();
   const unmatched: Job[] = [];
 
   for (const job of after) {
-    const earlier = byId.get(job.id);
-    if (earlier && !matched.has(earlier)) {
+    const earlier = byId.get(job.id)?.shift();
+    if (earlier) {
       matched.add(earlier);
       pairs.set(job, { before: earlier, after: job, by: "id" });
     } else {
@@ -67,13 +73,10 @@ export function compareDumps(before: Job[], after: Job[]): DumpDelta {
   }
 
   // Only jobs that found no id match are paired by payload, one to one, in dump order.
-  const byPayload = new Map<string, Job[]>();
-  for (const job of before) {
-    if (!matched.has(job)) {
-      const key = payloadKey(job);
-      byPayload.set(key, [...(byPayload.get(key) ?? []), job]);
-    }
-  }
+  const byPayload = bucket(
+    before.filter((job) => !matched.has(job)),
+    payloadKey,
+  );
   for (const job of unmatched) {
     const earlier = byPayload.get(payloadKey(job))?.shift();
     if (earlier) {
@@ -117,6 +120,11 @@ export function deltaTotals(delta: DumpDelta): DeltaTotals {
     still,
     redriven: delta.still.filter((match) => match.by === "payload").length,
   };
+}
+
+/** Every job still failing under the same id: the second dump is the first one again, or nothing moved. */
+export function isUnchanged(totals: DeltaTotals): boolean {
+  return totals.added === 0 && totals.gone === 0 && totals.redriven === 0;
 }
 
 /** Per error group, using the same keys as the sidebar so a row lines up with a group there. */

@@ -1,5 +1,5 @@
-import { compareDumps, deltaTotals, type DumpDelta } from "./compare";
-import { MixedDumpError } from "./detect";
+import { compareDumps, deltaTotals, isUnchanged, type DumpDelta } from "./compare";
+import { MixedDumpError, type DetectedProducer } from "./detect";
 import {
   editPayload,
   getEdit,
@@ -171,6 +171,7 @@ let edits: Edits = noEdits;
 let report: PoisonReport = findPoison([]);
 let overrides: PoisonOverrides = noOverrides;
 let sourceName = "";
+let sourceProducer: DetectedProducer = "unknown";
 let redacting = true;
 let revealed = new Set<string>();
 
@@ -449,11 +450,21 @@ function openCompareFile(file: File): void {
   file
     .text()
     .then((text) => {
-      comparison = buildComparison(file.name, readDump(file.name, text).jobs, false);
+      const other = readDump(file.name, text);
+      comparison = buildComparison(file.name, other.jobs, false);
       showComparison();
       const totals = deltaTotals(comparison.delta);
+      const notes: string[] = [];
+      if (isUnchanged(totals)) {
+        notes.push("nothing changed; every job is still failing under the same id");
+      }
+      if (other.producer !== sourceProducer) {
+        notes.push(`${file.name} is ${other.producer}, not ${sourceProducer}, so ids cannot match and only identical payloads pair up`);
+      }
       setStatus(
-        `Comparing ${sourceName} with ${file.name}: ${totals.added} new · ${totals.gone} gone · ${totals.still} still failing.`,
+        `Comparing ${sourceName} with ${file.name}: ${totals.added} new · ${totals.gone} gone · ${totals.still} still failing` +
+          (notes.length > 0 ? `. Note: ${notes.join("; ")}.` : "."),
+        other.producer !== sourceProducer,
       );
     })
     .catch((error: unknown) => {
@@ -529,6 +540,7 @@ function loadFile(file: File): void {
       const { jobs: loaded, issues, producer } = readDump(file.name, text);
 
       sourceName = file.name;
+      sourceProducer = producer;
       edits = noEdits;
       revealed = new Set();
       closeComparison();
@@ -555,6 +567,7 @@ function loadFile(file: File): void {
           : `Could not read ${file.name}.`;
       state = emptyState;
       sourceName = "";
+      sourceProducer = "unknown";
       edits = noEdits;
       revealed = new Set();
       closeComparison();
