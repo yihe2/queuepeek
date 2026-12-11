@@ -41,6 +41,7 @@ import { deleteSession, listSessions, loadSession, saveSession } from "./session
 import { dumpOrder, nextSort, type JobSort, type SortKey } from "./sorting";
 import { DumpLoadError } from "./load";
 import { readDump } from "./read-dump";
+import { SAMPLE, SAMPLE_LATER } from "./samples";
 import {
   emptyState,
   loadGroups,
@@ -88,6 +89,7 @@ root.innerHTML = `
         Compare with…
         <input id="compare-file" type="file" accept=".json,.jsonl,application/json" />
       </label>
+      <button type="button" data-compare-sample hidden>Compare with Tuesday</button>
       <button type="button" data-export="retry"></button>
       <button type="button" data-export="leftover"></button>
       <button type="button" data-export="poison"></button>
@@ -110,6 +112,27 @@ root.innerHTML = `
         <span>JSON or JSONL. Records are parsed locally; nothing leaves the browser.</span>
         <span class="file-meta" id="file-meta">No file selected.</span>
       </label>
+      <section class="first-run" id="first-run">
+        <h2>Triage a dead-letter queue without touching the queue</h2>
+        <ol>
+          <li>
+            <strong>Load a dump.</strong> An SQS DLQ export, a Sidekiq dead set, a Redis list, or any JSON or JSONL
+            with a payload and an error. It is read in this tab; nothing is uploaded.
+          </li>
+          <li>
+            <strong>Work through the groups.</strong> Failures are grouped by error. Fix payloads, tick jobs to retry,
+            and set poison messages aside.
+          </li>
+          <li>
+            <strong>Export.</strong> Retry, poison, and leftover files that together cover every job, ready for your own
+            redrive script.
+          </li>
+        </ol>
+        <p class="first-run-sample">
+          <button type="button" data-load-sample>Try the sample</button>
+          <span>A checkout DLQ on a bad Monday: 12 jobs, 5 kinds of error, some poison, and one (fake) leaked token.</span>
+        </p>
+      </section>
       <div class="load-error" id="load-error" role="alert" hidden></div>
       <div class="session-offer" id="session-offer" hidden></div>
       <ul class="issues" id="issues" hidden></ul>
@@ -151,6 +174,8 @@ const sessionInput = byId<HTMLInputElement>("session-file");
 const redactToggle = byId<HTMLInputElement>("redact-toggle");
 const redactExport = byId<HTMLInputElement>("redact-export");
 const stage = byId("stage");
+const firstRun = byId("first-run");
+const compareSampleButton = exportsNode.querySelector<HTMLButtonElement>("[data-compare-sample]");
 const compareNode = byId("compare");
 const compareInput = byId<HTMLInputElement>("compare-file");
 
@@ -247,6 +272,7 @@ function resetFilters(loaded: Job[]): void {
 function render(): void {
   const noMatches = jobs.length > 0 && state.groups.length === 0;
 
+  firstRun.toggleAttribute("hidden", jobs.length > 0);
   renderGroupList(groupsNode, state.groups, state.selectedGroupId, noMatches ? "No groups match." : undefined);
   if (noMatches) {
     renderNoMatches(jobsNode, jobs.length);
@@ -281,6 +307,7 @@ function renderExports(): void {
   const partition = currentPartition();
 
   exportsNode.toggleAttribute("hidden", jobs.length === 0);
+  compareSampleButton?.toggleAttribute("hidden", sourceName !== SAMPLE.name);
   for (const button of exportsNode.querySelectorAll<HTMLButtonElement>("[data-export]")) {
     const kind = button.dataset.export as ExportKind;
     const count = partition[kind].length;
@@ -446,32 +473,44 @@ function closeComparison(): void {
   showComparison();
 }
 
+function compareText(name: string, text: string): void {
+  const other = readDump(name, text);
+  comparison = buildComparison(name, other.jobs, false);
+  showComparison();
+  const totals = deltaTotals(comparison.delta);
+  const notes: string[] = [];
+  if (isUnchanged(totals)) {
+    notes.push("nothing changed; every job is still failing under the same id");
+  }
+  if (other.producer !== sourceProducer) {
+    notes.push(`${name} is ${other.producer}, not ${sourceProducer}, so ids cannot match and only identical payloads pair up`);
+  }
+  setStatus(
+    `Comparing ${sourceName} with ${name}: ${totals.added} new · ${totals.gone} gone · ${totals.still} still failing` +
+      (notes.length > 0 ? `. Note: ${notes.join("; ")}.` : "."),
+    other.producer !== sourceProducer,
+  );
+}
+
+function failCompare(name: string, error: unknown): void {
+  const message =
+    error instanceof DumpLoadError || error instanceof MixedDumpError ? error.message : `Could not read ${name}.`;
+  setStatus(`Compare failed: ${message}`, true);
+}
+
 function openCompareFile(file: File): void {
   file
     .text()
-    .then((text) => {
-      const other = readDump(file.name, text);
-      comparison = buildComparison(file.name, other.jobs, false);
-      showComparison();
-      const totals = deltaTotals(comparison.delta);
-      const notes: string[] = [];
-      if (isUnchanged(totals)) {
-        notes.push("nothing changed; every job is still failing under the same id");
-      }
-      if (other.producer !== sourceProducer) {
-        notes.push(`${file.name} is ${other.producer}, not ${sourceProducer}, so ids cannot match and only identical payloads pair up`);
-      }
-      setStatus(
-        `Comparing ${sourceName} with ${file.name}: ${totals.added} new · ${totals.gone} gone · ${totals.still} still failing` +
-          (notes.length > 0 ? `. Note: ${notes.join("; ")}.` : "."),
-        other.producer !== sourceProducer,
-      );
-    })
-    .catch((error: unknown) => {
-      const message =
-        error instanceof DumpLoadError || error instanceof MixedDumpError ? error.message : `Could not read ${file.name}.`;
-      setStatus(`Compare failed: ${message}`, true);
-    });
+    .then((text) => compareText(file.name, text))
+    .catch((error: unknown) => failCompare(file.name, error));
+}
+
+function compareSample(): void {
+  try {
+    compareText(SAMPLE_LATER.name, SAMPLE_LATER.text);
+  } catch (error) {
+    failCompare(SAMPLE_LATER.name, error);
+  }
 }
 
 function exportJobs(kind: ExportKind): void {
@@ -533,55 +572,66 @@ function toggleInclude(event: Event): boolean {
 
 function loadFile(file: File): void {
   fileMeta.textContent = `${file.name} · ${file.size} bytes`;
-
   file
     .text()
-    .then((text) => {
-      const { jobs: loaded, issues, producer } = readDump(file.name, text);
+    .then((text) => loadText(file.name, text))
+    .catch((error: unknown) => failLoad(file.name, error));
+}
 
-      sourceName = file.name;
-      sourceProducer = producer;
-      edits = noEdits;
-      revealed = new Set();
-      closeComparison();
-      report = findPoison(loaded);
-      overrides = noOverrides;
-      resetFilters(loaded);
-      applyFilter();
-      dropzone.classList.add("is-compact");
-      showLoadError(null);
-      renderIssues(issues);
-      setStatus(
-        `${plural(loaded.length, "job")} · ` +
-          `${plural(state.groups.filter((group) => group.id !== POISON_GROUP_ID).length, "group")} · ` +
-          `${plural(poisonJobs(loaded, report, overrides).length, "poison job")} · ${producer} · ` +
-          `${plural(issues.length, "parse issue")}`,
-      );
-      offerStoredSession();
-      refreshSessions();
-    })
-    .catch((error: unknown) => {
-      const message =
-        error instanceof DumpLoadError || error instanceof MixedDumpError
-          ? error.message
-          : `Could not read ${file.name}.`;
-      state = emptyState;
-      sourceName = "";
-      sourceProducer = "unknown";
-      edits = noEdits;
-      revealed = new Set();
-      closeComparison();
-      report = findPoison([]);
-      overrides = noOverrides;
-      resetFilters([]);
-      dropzone.classList.remove("is-compact");
-      showLoadError(message);
-      sessionOffer.toggleAttribute("hidden", true);
-      refreshSessions();
-      renderIssues([]);
-      render();
-      setStatus("No dump loaded.");
-    });
+function loadSample(): void {
+  fileMeta.textContent = `${SAMPLE.name} · built-in sample`;
+  try {
+    loadText(SAMPLE.name, SAMPLE.text);
+  } catch (error) {
+    failLoad(SAMPLE.name, error);
+  }
+}
+
+/** Throws `DumpLoadError` or `MixedDumpError` before touching any state. */
+function loadText(name: string, text: string): void {
+  const { jobs: loaded, issues, producer } = readDump(name, text);
+
+  sourceName = name;
+  sourceProducer = producer;
+  edits = noEdits;
+  revealed = new Set();
+  closeComparison();
+  report = findPoison(loaded);
+  overrides = noOverrides;
+  resetFilters(loaded);
+  applyFilter();
+  dropzone.classList.add("is-compact");
+  showLoadError(null);
+  renderIssues(issues);
+  setStatus(
+    `${plural(loaded.length, "job")} · ` +
+      `${plural(state.groups.filter((group) => group.id !== POISON_GROUP_ID).length, "group")} · ` +
+      `${plural(poisonJobs(loaded, report, overrides).length, "poison job")} · ${producer} · ` +
+      `${plural(issues.length, "parse issue")}`,
+  );
+  offerStoredSession();
+  refreshSessions();
+}
+
+function failLoad(name: string, error: unknown): void {
+  const message =
+    error instanceof DumpLoadError || error instanceof MixedDumpError ? error.message : `Could not read ${name}.`;
+  state = emptyState;
+  sourceName = "";
+  sourceProducer = "unknown";
+  edits = noEdits;
+  revealed = new Set();
+  closeComparison();
+  report = findPoison([]);
+  overrides = noOverrides;
+  resetFilters([]);
+  dropzone.classList.remove("is-compact");
+  showLoadError(message);
+  sessionOffer.toggleAttribute("hidden", true);
+  refreshSessions();
+  renderIssues([]);
+  render();
+  setStatus("No dump loaded.");
 }
 
 exportsNode.addEventListener("click", (event) => {
@@ -591,6 +641,10 @@ exportsNode.addEventListener("click", (event) => {
   }
   if (closestData(event, "data-download-session")) {
     downloadSession();
+    return;
+  }
+  if (closestData(event, "data-compare-sample")) {
+    compareSample();
     return;
   }
   const kind = closestData(event, "data-export")?.dataset.export;
@@ -631,6 +685,8 @@ filtersNode.addEventListener("submit", (event) => {
 root.addEventListener("click", (event) => {
   if (closestData(event, "data-clear-filters")) {
     clearFilters();
+  } else if (closestData(event, "data-load-sample")) {
+    loadSample();
   }
 });
 
