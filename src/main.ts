@@ -704,10 +704,37 @@ const ROW_KEYS: Record<string, (rows: HTMLElement[], index: number) => HTMLEleme
   PageUp: (rows, index) => rows[Math.max(0, index - 10)],
 };
 
+/** Enter on a row: the editor, or the reveal button when the payload is masked. */
+function focusPayload(): void {
+  payloadNode.querySelector<HTMLElement>("[data-payload-editor], [data-reveal-payload]")?.focus();
+}
+
 jobsNode.addEventListener("keydown", (event) => {
   const row = event.target instanceof HTMLTableRowElement && event.target.dataset.jobId !== undefined ? event.target : null;
+  if (!row || event.altKey || event.ctrlKey || event.metaKey) {
+    return;
+  }
+  const jobId = row.dataset.jobId as string;
+
+  if (event.key === " ") {
+    event.preventDefault();
+    edits = setIncluded(edits, [jobId], !isIncluded(edits, jobId));
+    render();
+    focusSelectedRow();
+    return;
+  }
+  if (event.key === "Enter") {
+    event.preventDefault();
+    if (state.selectedJobId !== jobId) {
+      state = selectJob(state, jobId);
+      render();
+    }
+    focusPayload();
+    return;
+  }
+
   const move = ROW_KEYS[event.key];
-  if (!row || !move || event.altKey || event.ctrlKey || event.metaKey) {
+  if (!move) {
     return;
   }
   const rows = [...jobsNode.querySelectorAll<HTMLElement>("tr[data-job-id]")];
@@ -759,6 +786,14 @@ payloadNode.addEventListener("focusout", (event) => {
   showPayloadCheck(payloadNode, job, edits);
   markEdited(jobsNode, job.id, isEdited(edits, job.id));
   renderRetrySummary();
+});
+
+/** Escape leaves the editor for the table; the blur saves the edit as usual. */
+payloadNode.addEventListener("keydown", (event) => {
+  if (event.key === "Escape" && event.target instanceof HTMLTextAreaElement) {
+    event.preventDefault();
+    focusSelectedRow();
+  }
 });
 
 payloadNode.addEventListener("click", (event) => {

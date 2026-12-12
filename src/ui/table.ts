@@ -119,7 +119,7 @@ export function renderJobTable(
     </header>
     ${message}
     <div class="table-wrap">
-      <table class="jobs" aria-label="Jobs in this group. Arrow keys move between jobs.">
+      <table class="jobs" aria-label="Jobs in this group. Arrow keys move, Space ticks for retry, Enter opens the payload.">
         <thead>
           <tr>
             <th class="pick" title="Include in retry batch">Retry</th>

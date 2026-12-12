@@ -12,7 +12,7 @@ Each pane scrolls on its own, so a long job table does not push the payload out 
 
 ## Flow
 
-1. Drop a dump on the stage, or click it to pick a file.
+1. Drop a dump on the stage, or click it to pick a file. With nothing loaded, the stage also shows a short guide and **Try the sample**, which loads the checkout demo from `samples/story/`.
 2. The dump is parsed, its producer detected, and its jobs grouped (see [grouping.md](grouping.md)).
 3. The largest group is selected, and within it the group's sample job.
 4. Clicking a group shows its jobs. Clicking a row shows that job's payload.
@@ -51,6 +51,21 @@ Filters live in memory only. They reset when a new dump is loaded and are not wr
 | Payload | the payload text on one line, cut at 80 characters |
 
 Rows start in dump order. Clicking **Queue**, **Attempts**, or **Failed (UTC)** sorts ascending, a second click sorts descending, and a third goes back to dump order. Ties keep dump order. Jobs without a readable failure time always sort last. The sort stays in place when you switch groups.
+
+### Keyboard
+
+The table is a single Tab stop: Tab lands on the selected row, or on the first row if none is selected.
+
+| Key | On a row |
+| --- | --- |
+| ↑ / ↓ | select the previous or next job |
+| Page Up / Page Down | move ten rows |
+| Home / End | first or last job |
+| Space | tick or untick the job for retry |
+| Enter | go to the payload editor, or to **Reveal to edit** if the payload is masked |
+| Esc (in the editor) | back to the row; the edit is saved as on any blur |
+
+The keys follow the current sort, so ↓ always means the row below.
 
 ## Payload Pane
 
