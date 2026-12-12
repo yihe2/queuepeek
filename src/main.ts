@@ -690,6 +690,37 @@ root.addEventListener("click", (event) => {
   }
 });
 
+/** Redraws replace the rows, so keyboard focus has to be put back on the new selected row. */
+function focusSelectedRow(): void {
+  jobsNode.querySelector<HTMLElement>('tr[data-job-id][tabindex="0"]')?.focus();
+}
+
+const ROW_KEYS: Record<string, (rows: HTMLElement[], index: number) => HTMLElement | undefined> = {
+  ArrowDown: (rows, index) => rows[index + 1],
+  ArrowUp: (rows, index) => rows[index - 1],
+  Home: (rows) => rows[0],
+  End: (rows) => rows.at(-1),
+  PageDown: (rows, index) => rows[Math.min(rows.length - 1, index + 10)],
+  PageUp: (rows, index) => rows[Math.max(0, index - 10)],
+};
+
+jobsNode.addEventListener("keydown", (event) => {
+  const row = event.target instanceof HTMLTableRowElement && event.target.dataset.jobId !== undefined ? event.target : null;
+  const move = ROW_KEYS[event.key];
+  if (!row || !move || event.altKey || event.ctrlKey || event.metaKey) {
+    return;
+  }
+  const rows = [...jobsNode.querySelectorAll<HTMLElement>("tr[data-job-id]")];
+  const next = move(rows, rows.indexOf(row));
+  event.preventDefault();
+  if (!next?.dataset.jobId || next === row) {
+    return;
+  }
+  state = selectJob(state, next.dataset.jobId);
+  render();
+  focusSelectedRow();
+});
+
 jobsNode.addEventListener("click", (event) => {
   if (toggleInclude(event)) {
     return;
@@ -715,6 +746,7 @@ jobsNode.addEventListener("click", (event) => {
   if (jobId !== undefined) {
     state = selectJob(state, jobId);
     render();
+    focusSelectedRow();
   }
 });
 

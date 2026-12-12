@@ -14,7 +14,14 @@ export type PoisonCheck = (jobId: string) => boolean;
 /** One-line payload text for the preview column; redaction swaps this out. */
 export type PreviewText = (job: Job) => string;
 
-function renderRow(job: Job, selected: boolean, edits: Edits, poisoned: PoisonCheck, preview: PreviewText): string {
+function renderRow(
+  job: Job,
+  selected: boolean,
+  focusable: boolean,
+  edits: Edits,
+  poisoned: PoisonCheck,
+  preview: PreviewText,
+): string {
   const edited = isEdited(edits, job.id);
   const poison = poisoned(job.id);
   const classes = [selected ? "is-selected" : "", edited ? "is-edited" : "", poison ? "is-poison" : ""]
@@ -25,7 +32,7 @@ function renderRow(job: Job, selected: boolean, edits: Edits, poisoned: PoisonCh
   const checked = isIncluded(edits, job.id) ? " checked" : "";
 
   return `
-    <tr class="${classes}" data-job-id="${id}">
+    <tr class="${classes}" data-job-id="${id}" tabindex="${focusable ? 0 : -1}" aria-selected="${selected}">
       <td class="pick"><input type="checkbox" data-include-job="${id}" aria-label="Include ${id} in retry batch"${checked} /></td>
       <td class="job-id">${escapeHtml(job.id)} ${poison ? POISON_TAG : ""}${edited ? EDITED_TAG : ""}</td>
       <td>${escapeHtml(queueName(job.queue))}</td>
@@ -101,6 +108,9 @@ export function renderJobTable(
   }
 
   const message = group.message === "" ? "" : `<p class="jobs-message">${escapeHtml(group.message)}</p>`;
+  const rows = sortJobs(group.jobs, sort);
+  // One tab stop for the whole table (roving tabindex): the selected row, else the first.
+  const focusId = rows.some((job) => job.id === selectedJobId) ? selectedJobId : rows[0]?.id;
   container.innerHTML = `
     <header class="jobs-head">
       <h2>${escapeHtml(groupLabel(group))}</h2>
@@ -109,7 +119,7 @@ export function renderJobTable(
     </header>
     ${message}
     <div class="table-wrap">
-      <table class="jobs">
+      <table class="jobs" aria-label="Jobs in this group. Arrow keys move between jobs.">
         <thead>
           <tr>
             <th class="pick" title="Include in retry batch">Retry</th>
@@ -120,8 +130,8 @@ export function renderJobTable(
             <th>Payload</th>
           </tr>
         </thead>
-        <tbody>${sortJobs(group.jobs, sort)
-          .map((job) => renderRow(job, job.id === selectedJobId, edits, poisoned, preview))
+        <tbody>${rows
+          .map((job) => renderRow(job, job.id === selectedJobId, job.id === focusId, edits, poisoned, preview))
           .join("")}</tbody>
       </table>
     </div>`;
