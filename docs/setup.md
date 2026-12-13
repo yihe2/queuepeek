@@ -7,7 +7,7 @@ npm install
 npm run dev
 ```
 
-The workbench is at the URL Vite prints (usually `http://localhost:5173`). Drop `samples/sidekiq/dead-set.json` on the stage: the groups appear on the left, the largest group's jobs in the middle, and its sample job's payload on the right. Pane layout is described in [workbench.md](workbench.md).
+The workbench is at the URL Vite prints (usually `http://localhost:5173`). Click **Try the sample**, or drop `samples/sidekiq/dead-set.json` on the stage: the groups appear on the left, the largest group's jobs in the middle, and its sample job's payload on the right. Pane layout is described in [workbench.md](workbench.md).
 
 ```text
 npm test
@@ -19,6 +19,6 @@ Runs Vitest. Loader tests are in `tests/load.test.ts`, adapters in `tests/sqs.te
 npm run build
 ```
 
-Typechecks and emits `dist/`. There is no deploy workflow yet.
+Typechecks and emits `dist/`. `npm run preview` serves the build locally. Pushes to `master` publish it to GitHub Pages; see [deploy.md](deploy.md).
 
-Sample dumps for later parser work are under `samples/`. See [fixtures.md](fixtures.md).
+Sample dumps are under `samples/`. `samples/story/` is the demo that **Try the sample** loads. See [fixtures.md](fixtures.md).
