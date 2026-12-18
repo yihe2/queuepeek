@@ -82,7 +82,8 @@ function toRecord(job: Job, text: string | null, redact: boolean): ExportRecord 
   };
 }
 
-function assertRetryable(jobs: Job[], edits: Edits): void {
+/** Shared by every retry-shaped file, so none of them can carry a payload the operator left broken. */
+export function assertRetryable(jobs: Job[], edits: Edits): void {
   const invalid = jobs.filter((job) => {
     const { text } = getEdit(edits, job.id);
     return text !== null && !checkPayload(job, text).ok;
