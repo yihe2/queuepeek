@@ -15,6 +15,11 @@ export function exportFileName(source: string, kind: ExportKind, at: Date): stri
   return stampedFileName(source, kind, at);
 }
 
+/** The retry batch as `send-message-batch` input: `orders-dlq.sqs-batches.20261219-1830.json`. */
+export function sqsBatchFileName(source: string, at: Date): string {
+  return stampedFileName(source, "sqs-batches", at);
+}
+
 export function sessionFileName(source: string, at: Date): string {
   return stampedFileName(source, "session", at);
 }

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { exportFileName, sessionFileName } from "../src/ui/download";
+import { exportFileName, sessionFileName, sqsBatchFileName } from "../src/ui/download";
 
 const at = new Date("2026-11-10T15:04:59Z");
 
@@ -17,6 +17,12 @@ describe("exportFileName", () => {
   it("falls back to a generic name", () => {
     expect(exportFileName(".json", "retry", at)).toBe("dump.retry.20261110-1504.json");
     expect(exportFileName("", "retry", at)).toBe("dump.retry.20261110-1504.json");
+  });
+});
+
+describe("sqsBatchFileName", () => {
+  it("uses the same pattern with an sqs-batches label", () => {
+    expect(sqsBatchFileName("orders-dlq.json", at)).toBe("orders-dlq.sqs-batches.20261110-1504.json");
   });
 });
 

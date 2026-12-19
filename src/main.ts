@@ -13,6 +13,7 @@ import {
 } from "./edits";
 import { buildExport, ExportError, type ExportKind } from "./export/files";
 import { partitionJobs, type Partition } from "./export/partition";
+import { buildSqsBatches } from "./export/sqs-batch";
 import { emptyFilter, filterJobs, filterOptions, type FilterOptions, type JobFilter } from "./filters";
 import { groupJobs } from "./grouping";
 import {
@@ -53,7 +54,7 @@ import {
 } from "./state";
 import "./styles.css";
 import type { Job, ParseIssue } from "./types";
-import { downloadJson, exportFileName, sessionFileName } from "./ui/download";
+import { downloadJson, exportFileName, sessionFileName, sqsBatchFileName } from "./ui/download";
 import { renderCompare } from "./ui/compare";
 import { escapeHtml } from "./ui/escape";
 import { readFilterBar, renderFilterBar, renderNoMatches, showFilterCount } from "./ui/filters";
@@ -93,6 +94,7 @@ root.innerHTML = `
       <button type="button" data-export="retry"></button>
       <button type="button" data-export="leftover"></button>
       <button type="button" data-export="poison"></button>
+      <button type="button" data-export-sqs hidden title="The retry batch as aws sqs send-message-batch input"></button>
       <label class="redact-toggle" title="Scrub secrets from the leftover and poison files. The retry file is always exact.">
         <input type="checkbox" id="redact-export" />
         Redact files
@@ -176,6 +178,7 @@ const redactExport = byId<HTMLInputElement>("redact-export");
 const stage = byId("stage");
 const firstRun = byId("first-run");
 const compareSampleButton = exportsNode.querySelector<HTMLButtonElement>("[data-compare-sample]");
+const sqsBatchButton = exportsNode.querySelector<HTMLButtonElement>("[data-export-sqs]");
 const compareNode = byId("compare");
 const compareInput = byId<HTMLInputElement>("compare-file");
 
@@ -308,6 +311,12 @@ function renderExports(): void {
 
   exportsNode.toggleAttribute("hidden", jobs.length === 0);
   compareSampleButton?.toggleAttribute("hidden", sourceName !== SAMPLE.name);
+  if (sqsBatchButton) {
+    const count = partition.retry.length;
+    sqsBatchButton.hidden = sourceProducer !== "sqs";
+    sqsBatchButton.textContent = `SQS batches (${count})`;
+    sqsBatchButton.disabled = count === 0;
+  }
   for (const button of exportsNode.querySelectorAll<HTMLButtonElement>("[data-export]")) {
     const kind = button.dataset.export as ExportKind;
     const count = partition[kind].length;
@@ -513,6 +522,27 @@ function compareSample(): void {
   }
 }
 
+/** Same jobs as the retry file, shaped for `aws sqs send-message-batch`. */
+function exportSqsBatches(): void {
+  const at = new Date();
+  try {
+    const file = buildSqsBatches(sourceName, currentPartition().retry, edits, at);
+    const name = sqsBatchFileName(sourceName, at);
+    downloadJson(name, file);
+    const batches = file.queues.reduce((sum, queue) => sum + queue.batches.length, 0);
+    setStatus(
+      `Wrote ${plural(file.count, "message")} in ${batches} ${batches === 1 ? "batch" : "batches"} for ` +
+        `${plural(file.queues.length, "queue")} to ${name}. Supply each queue URL when you send them.`,
+    );
+  } catch (error) {
+    if (!(error instanceof ExportError)) {
+      throw error;
+    }
+    setStatus(`SQS batch export refused. ${error.message}`, true);
+    focusJob(error.jobIds[0]);
+  }
+}
+
 function exportJobs(kind: ExportKind): void {
   const at = new Date();
   try {
@@ -645,6 +675,10 @@ exportsNode.addEventListener("click", (event) => {
   }
   if (closestData(event, "data-compare-sample")) {
     compareSample();
+    return;
+  }
+  if (closestData(event, "data-export-sqs")) {
+    exportSqsBatches();
     return;
   }
   const kind = closestData(event, "data-export")?.dataset.export;
