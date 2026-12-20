@@ -51,7 +51,20 @@ function entryId(job: Job, used: Set<string>): string {
   return id;
 }
 
-/** Edits come from the pretty-printed editor; JSON bodies are sent compact, like the producer sent them. */
+function snsEnvelope(body: string): Record<string, unknown> | null {
+  try {
+    const parsed: unknown = JSON.parse(body);
+    return isRecord(parsed) && parsed.Type === "Notification" && typeof parsed.Message === "string" ? parsed : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Edits come from the pretty-printed editor; JSON bodies are sent compact, like the producer sent them.
+ * For SNS deliveries the editor shows the inner message, so an edit goes back inside the original
+ * envelope: the consumer still expects `{"Type":"Notification","Message":"..."}`.
+ */
 function messageBody(job: Job, edits: Edits): string {
   const text = getEdit(edits, job.id).text;
   if (text === null) {
@@ -60,7 +73,9 @@ function messageBody(job: Job, edits: Edits): string {
   if (typeof job.payload === "string" || job.payload === undefined) {
     return text;
   }
-  return JSON.stringify(JSON.parse(text));
+  const body = JSON.stringify(JSON.parse(text));
+  const envelope = snsEnvelope(job.payloadText);
+  return envelope ? JSON.stringify({ ...envelope, Message: body }) : body;
 }
 
 function attribute(job: Job, key: string): string {

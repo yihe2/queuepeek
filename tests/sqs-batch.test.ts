@@ -87,6 +87,34 @@ describe("buildSqsBatches", () => {
     ]);
   });
 
+  describe("SNS deliveries", () => {
+    const envelope = {
+      Type: "Notification",
+      MessageId: "sns-1",
+      TopicArn: "arn:aws:sns:ca-central-1:000000000000:refunds",
+      Message: '{"refund":"r-1","amount":500}',
+    };
+    const snsJob = sqsJob("s", { payload: { refund: "r-1", amount: 500 }, payloadText: JSON.stringify(envelope) });
+
+    it("send the original envelope when not edited", () => {
+      expect(entries(buildSqsBatches("d", [snsJob], noEdits, at))[0].MessageBody).toBe(JSON.stringify(envelope));
+    });
+
+    it("put an edited message back inside the envelope", () => {
+      const edits = editPayload(noEdits, "s", '{\n  "refund": "r-1",\n  "amount": 450\n}', "{}");
+      const body = JSON.parse(entries(buildSqsBatches("d", [snsJob], edits, at))[0].MessageBody);
+
+      expect(body).toEqual({ ...envelope, Message: '{"refund":"r-1","amount":450}' });
+    });
+  });
+
+  it("does not mistake a body with a Type field for an SNS envelope", () => {
+    const job = sqsJob("t", { payload: { Type: "order" }, payloadText: '{"Type":"order"}' });
+    const edits = editPayload(noEdits, "t", '{"Type":"order","n":2}', "{}");
+
+    expect(entries(buildSqsBatches("d", [job], edits, at))[0].MessageBody).toBe('{"Type":"order","n":2}');
+  });
+
   it("keeps the FIFO group and sets a fresh deduplication id", () => {
     const job = sqsJob("a", { raw: { MessageId: "a", Attributes: { MessageGroupId: "customer-7" } } });
 
