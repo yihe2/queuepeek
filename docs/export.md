@@ -71,6 +71,42 @@ A retry export is refused if any ticked job has an edited JSON payload that no l
 
 `<dump name>.<kind>.<UTC yyyymmdd-hhmm>.json`, for example `orders-dlq.retry.20261113-1942.json`. Spaces and other awkward characters in the dump name become `-`.
 
-## Not Yet
+## SQS Batches
 
-- Vendor-shaped files (an SQS `SendMessageBatch` body, a Sidekiq retry set) are on the nice-to-have list. The generic shape above is enough to drive a short script for now.
+For SQS dumps, **SQS batches** in the top bar writes the same jobs as the retry file. The jobs are shaped as input for `aws sqs send-message-batch`, in `src/export/sqs-batch.ts`.
+
+```json
+{
+  "format": "queuepeek-sqs-batches",
+  "version": 1,
+  "source": "orders-dlq.json",
+  "exportedAt": "2026-12-19T23:30:00.000Z",
+  "count": 12,
+  "queues": [
+    {
+      "queue": "orders",
+      "count": 12,
+      "batches": [
+        [{ "Id": "5f1c2a9e-3b7d-4c11-9a2e-8d4f0b6e71a1", "MessageBody": "{\"orderId\":\"ord_1001\"}" }],
+        [{ "Id": "…", "MessageBody": "…" }]
+      ]
+    }
+  ]
+}
+```
+
+- **Batches:** at most 10 entries each, and under 256 KiB of bodies. These are the `SendMessageBatch` limits. A single body over 256 KiB refuses the export, the same way a broken edit does.
+- **Bodies:** an unedited message is sent byte for byte as dumped, including its SNS envelope if it had one. An edited JSON message is sent compact. An edited SNS message goes back inside its original envelope; the envelope's `Signature` will no longer match, which matters only if the consumer verifies it.
+- **FIFO queues:** the original `MessageGroupId` is kept, and `MessageDeduplicationId` is set to `<Id>-retry`. Without that, SQS could drop the retry as a duplicate of the original send.
+- **What is not copied:** message attributes, and the queue URL, which is not in the dump. Batches are grouped by the source queue name read from `DeadLetterQueueSourceArn`. Supply the URL when sending:
+
+```text
+jq -c '.queues[] | select(.queue == "orders") | .batches[]' orders-dlq.sqs-batches.20261219-2330.json |
+  while read -r entries; do
+    aws sqs send-message-batch --queue-url "$ORDERS_QUEUE_URL" --entries "$entries"
+  done
+```
+
+`send-message-batch` can partly fail: check `Failed` in each response. Delete the originals from the DLQ only after their copies are accepted. The `vendor.receiptHandle` in the retry file identifies them.
+
+Why this shape and not others: see [vendor-exports.md](vendor-exports.md).

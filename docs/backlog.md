@@ -36,5 +36,5 @@ Workbench frozen; the remaining items belong to the poison and export phase.
 - [x] dump compare
 - [x] session restore
 - [x] UI redaction of secret keys
-- vendor-shaped retry files (SQS move task, Sidekiq retry)
+- [x] vendor-shaped retry files: SQS `send-message-batch` kept; move task and Sidekiq retry cut (see [vendor-exports.md](vendor-exports.md))
 - virtualized table for very large dumps
